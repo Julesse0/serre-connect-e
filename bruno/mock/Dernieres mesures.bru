@@ -1,0 +1,15 @@
+meta {
+  name: Dernières mesures d'une serre
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/greenhouses/1/measurements/latest
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: mock-token
+}

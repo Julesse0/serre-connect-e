@@ -39,6 +39,8 @@ info:
 servers:
   - url: http://localhost:8080/v1
     description: Environnement local (docker compose)
+  - url: http://127.0.0.1:4010
+    description: Serveur de mock Prism (npx @stoplight/prism-cli mock openapi.yaml)
 
 tags:
   - name: Serres
@@ -68,6 +70,8 @@ paths:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '200':
           description: Page de serres.
           content:
@@ -99,6 +103,8 @@ paths:
             example:
               name: Serre tomates nord
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '201':
           description: Serre créée.
           headers:
@@ -126,6 +132,8 @@ paths:
       description: Renvoie une serre par son identifiant.
       tags: [Serres]
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '200':
           description: La serre demandée.
           content:
@@ -151,6 +159,8 @@ paths:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '200':
           description: Page de capteurs.
           content:
@@ -182,6 +192,8 @@ paths:
               type: soil_humidity
               hardwareId: sensor-soil-0001
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '201':
           description: Capteur enregistré.
           headers:
@@ -204,7 +216,7 @@ paths:
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/Probleme'
               example:
                 type: https://serre-connectee.example/problems/too-many-sensors
                 title: Trop de capteurs
@@ -226,6 +238,8 @@ paths:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '200':
           description: Page d'actionneurs.
           content:
@@ -254,6 +268,8 @@ paths:
             example:
               hardwareId: valve-0001
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '201':
           description: Actionneur enregistré.
           headers:
@@ -305,6 +321,8 @@ paths:
                   value: 63.1
                   measuredAt: '2026-10-26T14:30:00Z'
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '201':
           description: Lot enregistré.
           content:
@@ -326,7 +344,7 @@ paths:
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/Probleme'
               example:
                 type: https://serre-connectee.example/problems/batch-too-large
                 title: Lot trop volumineux
@@ -347,6 +365,8 @@ paths:
         La réponse contient donc au plus 20 éléments et n'est pas paginée.
       tags: [Mesures]
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '200':
           description: Dernière mesure de chaque capteur.
           content:
@@ -414,6 +434,8 @@ paths:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '200':
           description: Page d'agrégats.
           content:
@@ -451,6 +473,8 @@ paths:
       description: Renvoie la dernière consigne d'humidité définie pour la serre.
       tags: [Consignes]
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '200':
           description: Consigne courante.
           content:
@@ -479,6 +503,8 @@ paths:
             example:
               value: 65
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '200':
           description: Consigne enregistrée.
           content:
@@ -516,6 +542,8 @@ paths:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '200':
           description: Page de commandes d'arrosage.
           content:
@@ -546,6 +574,8 @@ paths:
             example:
               durationSeconds: 300
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '201':
           description: Commande créée, en attente de prise en charge par l'actionneur.
           headers:
@@ -574,7 +604,7 @@ paths:
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/Probleme'
               example:
                 type: https://serre-connectee.example/problems/no-actuator
                 title: Aucun actionneur
@@ -601,6 +631,8 @@ paths:
       description: Renvoie une commande d'arrosage de la serre et son état.
       tags: [Arrosage]
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '200':
           description: La commande demandée.
           content:
@@ -630,6 +662,8 @@ paths:
             example:
               status: running
       responses:
+        default:
+          $ref: '#/components/responses/Probleme'
         '200':
           description: Commande mise à jour.
           content:
@@ -697,12 +731,24 @@ components:
           - /v1/greenhouses/1
 
   responses:
+    Probleme:
+      description: Erreur inattendue, au format Problem Details (RFC 9457).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://serre-connectee.example/problems/internal-error
+            title: Erreur interne
+            status: 500
+            detail: Une erreur inattendue est survenue.
+            instance: /v1/greenhouses
     BadRequest:
       description: Requête mal formée ou paramètre invalide.
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/Problem'
+            $ref: '#/components/schemas/Probleme'
           example:
             type: https://serre-connectee.example/problems/bad-request
             title: Requête invalide
@@ -721,7 +767,7 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/Problem'
+            $ref: '#/components/schemas/Probleme'
           example:
             type: https://serre-connectee.example/problems/unauthorized
             title: Non authentifié
@@ -733,7 +779,7 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/Problem'
+            $ref: '#/components/schemas/Probleme'
           example:
             type: https://serre-connectee.example/problems/forbidden
             title: Accès refusé
@@ -745,7 +791,7 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/Problem'
+            $ref: '#/components/schemas/Probleme'
           example:
             type: https://serre-connectee.example/problems/not-found
             title: Ressource introuvable
@@ -757,7 +803,7 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/Problem'
+            $ref: '#/components/schemas/Probleme'
           example:
             type: https://serre-connectee.example/problems/conflict
             title: Conflit
@@ -769,7 +815,7 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/Problem'
+            $ref: '#/components/schemas/Probleme'
           example:
             type: https://serre-connectee.example/problems/validation-failed
             title: Validation échouée
@@ -781,8 +827,9 @@ components:
                 detail: La consigne d'humidité doit être comprise entre 0 et 100.
 
   schemas:
-    Problem:
+    Probleme:
       type: object
+      additionalProperties: false
       description: Détail d'erreur au format RFC 9457.
       required: [type, title, status]
       properties:
@@ -810,6 +857,7 @@ components:
           description: Erreurs de validation champ par champ (extension).
           items:
             type: object
+            additionalProperties: false
             required: [pointer, detail]
             properties:
               pointer:
@@ -863,6 +911,7 @@ components:
 
     Greenhouse:
       type: object
+      additionalProperties: false
       required: [id, name]
       properties:
         id:
@@ -881,6 +930,7 @@ components:
 
     GreenhouseCreate:
       type: object
+      additionalProperties: false
       required: [name]
       properties:
         name:
@@ -899,9 +949,11 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Greenhouse'
+      unevaluatedProperties: false
 
     Sensor:
       type: object
+      additionalProperties: false
       required: [id, greenhouseId, type, hardwareId]
       properties:
         id:
@@ -929,6 +981,7 @@ components:
 
     SensorCreate:
       type: object
+      additionalProperties: false
       required: [type, hardwareId]
       properties:
         type:
@@ -949,9 +1002,11 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Sensor'
+      unevaluatedProperties: false
 
     Actuator:
       type: object
+      additionalProperties: false
       required: [id, greenhouseId, hardwareId]
       properties:
         id:
@@ -976,6 +1031,7 @@ components:
 
     ActuatorCreate:
       type: object
+      additionalProperties: false
       required: [hardwareId]
       properties:
         hardwareId:
@@ -994,9 +1050,11 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Actuator'
+      unevaluatedProperties: false
 
     MeasurementInput:
       type: object
+      additionalProperties: false
       required: [sensorId, value, measuredAt]
       properties:
         sensorId:
@@ -1013,6 +1071,7 @@ components:
 
     MeasurementBatch:
       type: object
+      additionalProperties: false
       required: [measurements]
       properties:
         measurements:
@@ -1025,6 +1084,7 @@ components:
 
     BatchResult:
       type: object
+      additionalProperties: false
       required: [accepted]
       properties:
         accepted:
@@ -1034,6 +1094,7 @@ components:
 
     LatestMeasurement:
       type: object
+      additionalProperties: false
       required: [sensorId, type, value, measuredAt]
       properties:
         sensorId:
@@ -1052,6 +1113,7 @@ components:
 
     LatestMeasurements:
       type: object
+      additionalProperties: false
       required: [items]
       properties:
         items:
@@ -1062,6 +1124,7 @@ components:
 
     AggregatedPoint:
       type: object
+      additionalProperties: false
       required: [bucket, type, avg, min, max, count]
       properties:
         bucket:
@@ -1094,9 +1157,11 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/AggregatedPoint'
+      unevaluatedProperties: false
 
     HumiditySetpointInput:
       type: object
+      additionalProperties: false
       required: [value]
       properties:
         value:
@@ -1107,11 +1172,13 @@ components:
 
     HumiditySetpoint:
       type: object
+      additionalProperties: false
       required: [greenhouseId, value, createdAt]
       properties:
         greenhouseId:
           type: integer
           minimum: 1
+          readOnly: true
           description: Serre concernée.
         value:
           type: number
@@ -1130,6 +1197,7 @@ components:
 
     IrrigationRequest:
       type: object
+      additionalProperties: false
       required: [durationSeconds]
       properties:
         durationSeconds:
@@ -1140,6 +1208,7 @@ components:
 
     IrrigationCommandUpdate:
       type: object
+      additionalProperties: false
       required: [status]
       properties:
         status:
@@ -1149,6 +1218,7 @@ components:
 
     IrrigationCommand:
       type: object
+      additionalProperties: false
       required: [id, actuatorId, status, durationSeconds, requestedAt]
       properties:
         id:
@@ -1183,3 +1253,4 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/IrrigationCommand'
+      unevaluatedProperties: false

@@ -1,0 +1,21 @@
+meta {
+  name: Consigne invalide (422)
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{baseUrl}}/greenhouses/1/humidity-setpoint
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: mock-token
+}
+
+body:json {
+  {
+    "value": 150
+  }
+}

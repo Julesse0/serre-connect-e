@@ -1,6 +1,7 @@
 extends: ["spectral:oas"]
 
 rules:
+  operation-operationId: error
   operation-description: error
   operation-tag-defined: error
   info-contact: error
