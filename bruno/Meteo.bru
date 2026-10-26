@@ -1,0 +1,17 @@
+meta {
+  name: GET - météo de la serre
+  type: http
+  seq: 5
+}
+
+get {
+  url: https://api.open-meteo.com/v1/forecast
+  body: none
+  auth: none
+}
+
+params:query {
+  latitude: 43.52
+  longitude: 5.45
+  current: temperature_2m,relative_humidity_2m
+}
