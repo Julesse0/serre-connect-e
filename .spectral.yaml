@@ -1,0 +1,26 @@
+extends: ["spectral:oas"]
+
+rules:
+  operation-description: error
+  operation-tag-defined: error
+  info-contact: error
+  oas3-api-servers: error
+  path-kebab-case:
+    description: Les segments de chemin statiques sont en kebab-case.
+    severity: error
+    given: $.paths[*]~
+    then:
+      function: pattern
+      functionOptions:
+        match: "^(/([a-z0-9]+(-[a-z0-9]+)*|\\{[a-zA-Z]+\\}))+$"
+  error-responses-are-problem-json:
+    description: Les réponses d'erreur (4xx/5xx) utilisent application/problem+json (RFC 9457).
+    severity: error
+    given: $.paths[*][*].responses[?(@property.match(/^[45]/))]
+    then:
+      field: content
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          required: [application/problem+json]
