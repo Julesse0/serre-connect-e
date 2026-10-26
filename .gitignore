@@ -1,0 +1,39 @@
+# Dependencies managed by Composer
+/vendor/
+
+# Environment and local secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Application logs, caches and generated files
+/var/cache/
+/var/log/
+/storage/logs/
+/storage/framework/cache/
+/storage/framework/sessions/
+/storage/framework/views/
+*.log
+
+# Test and coverage output
+/coverage/
+/build/
+/.phpunit.result.cache
+
+# Local databases and uploaded files
+*.sqlite
+*.sqlite3
+/public/uploads/
+
+# IDE and editor files
+.idea/
+.vscode/
+*.code-workspace
+*.swp
+*.swo
+
+# Operating-system files
+.DS_Store
+Thumbs.db
+desktop.ini
