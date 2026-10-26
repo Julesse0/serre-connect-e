@@ -613,6 +613,41 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateIrrigationCommandStatus
+      summary: Mettre à jour l'état d'une commande d'arrosage
+      description: |
+        Permet à l'actionneur de rendre compte de l'avancement de la commande
+        (`running`, `done` ou `failed`). Redemander l'état courant est sans effet.
+        Une transition interdite (par exemple depuis `done`) est refusée.
+      tags: [Arrosage]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IrrigationCommandUpdate'
+            example:
+              status: running
+      responses:
+        '200':
+          description: Commande mise à jour.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IrrigationCommand'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 
 components:
   securitySchemes:
@@ -1102,6 +1137,15 @@ components:
           minimum: 1
           maximum: 3600
           description: Durée de l'arrosage, en secondes.
+
+    IrrigationCommandUpdate:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [running, done, failed]
+          description: Nouvel état de la commande.
 
     IrrigationCommand:
       type: object
