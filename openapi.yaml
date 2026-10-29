@@ -37,7 +37,7 @@ info:
     identifier: UNLICENSED
 
 servers:
-  - url: http://localhost:8080/v1
+  - url: http://localhost:3000/v1
     description: Environnement local (docker compose)
   - url: http://127.0.0.1:4010
     description: Serveur de mock Prism (npx @stoplight/prism-cli mock openapi.yaml)
@@ -144,6 +144,115 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateGreenhouse
+      summary: Modifier une serre
+      description: Remplace le nom de la serre. Opération ajoutée pour satisfaire le CRUD demandé au TP4.
+      tags: [Serres]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GreenhouseCreate'
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Serre modifiée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Greenhouse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteGreenhouse
+      summary: Supprimer une serre
+      description: Supprime la serre et les données qui lui sont rattachées. Opération ajoutée pour le CRUD du TP4.
+      tags: [Serres]
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '204':
+          description: Serre supprimée.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /greenhouses/{greenhouseId}/sensors/{sensorId}:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+      - name: sensorId
+        in: path
+        required: true
+        description: Identifiant du capteur.
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      operationId: getSensor
+      summary: Consulter un capteur
+      description: Renvoie un capteur appartenant à la serre indiquée. Route ajoutée pour le CRUD du TP4.
+      tags: [Capteurs]
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Capteur demandé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sensor'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateSensor
+      summary: Modifier un capteur
+      description: Remplace le type et l'identifiant matériel du capteur. Opération ajoutée pour le CRUD du TP4.
+      tags: [Capteurs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SensorCreate'
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Capteur modifié.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sensor'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteSensor
+      summary: Supprimer un capteur
+      description: Supprime un capteur appartenant à la serre. Opération ajoutée pour le CRUD du TP4.
+      tags: [Capteurs]
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '204':
+          description: Capteur supprimé.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -908,6 +1017,19 @@ components:
           type: integer
           minimum: 0
           description: Nombre total d'éléments sur l'ensemble des pages.
+        links:
+          type: object
+          description: Liens de navigation relatifs à la requête courante.
+          properties:
+            self:
+              type: string
+              description: URL de la page courante.
+            previous:
+              type: string
+              description: URL de la page précédente, absente sur la première page.
+            next:
+              type: string
+              description: URL de la page suivante, absente sur la dernière page.
 
     Greenhouse:
       type: object

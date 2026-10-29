@@ -53,3 +53,83 @@ React permet de composer l’application à partir de composants réutilisables,
 - Définir une consigne d’humidité
 - Déclencher un arrosage manuel
 - Envoyer des mesures par lots
+
+## TP4 — Implémentation de l'API conforme au contrat
+
+### Architecture
+
+- `src/Controller/ApiController.php` : couche HTTP, routes Symfony et construction des réponses.
+- `src/Dto/*Payload.php` : objets d'entrée validés avec les contraintes Symfony Validator et `MapRequestPayload`.
+- `src/Service/GreenhouseService.php` et `src/Service/SensorService.php` : règles métier CRUD des deux ressources principales.
+- `src/Repository/` : accès à PostgreSQL via Doctrine.
+- `src/EventSubscriber/ApiExceptionSubscriber.php` : gestion globale des erreurs `kernel.exception`, au format `application/problem+json`.
+
+Les listes paginées utilisent une pagination par offset (`page` et `limit`) : elle est simple à parcourir pour le TP, les résultats sont triés par identifiant et `limit` est plafonné à 100. Les réponses incluent `links.self`, `links.previous` si applicable et `links.next` si une page suivante existe.
+
+### Démarrer l'API (Docker)
+
+Depuis la racine du dépôt :
+
+```bash
+cp app/.env.example app/.env.local
+```
+
+Dans `app/.env.local`, définis un `APP_SECRET` et un `JWT_SECRET` aléatoires (par exemple `openssl rand -hex 32`). La `DATABASE_URL` de l'exemple correspond au service `database` du `docker-compose.yml` fourni.
+
+Puis :
+
+```bash
+docker compose up -d --build
+docker compose exec web composer install
+docker compose exec web php bin/console doctrine:migrations:migrate --no-interaction
+```
+
+L'API écoute ensuite sur `http://localhost:3000/v1`. Vérifie le démarrage avec :
+
+```bash
+docker compose ps
+docker compose logs --tail=100 web
+curl -i http://localhost:3000/v1/greenhouses
+```
+
+La dernière requête sans JWT doit être refusée en `401` avec `Content-Type: application/problem+json`.
+
+### Générer un JWT local et tester les endpoints
+
+Utilise exactement la même valeur `JWT_SECRET` dans `app/.env.local` et dans la commande ci-dessous. Exemple si la valeur est stockée sans guillemets dans le fichier :
+
+```bash
+export JWT_SECRET="valeur-de-JWT_SECRET-de-app/.env.local"
+TOKEN="$(php scripts/generate-dev-jwt.php)"
+curl -i http://localhost:3000/v1/greenhouses \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Lance le test de fumée qui vérifie création (`201` + `Location`), champs inconnus (`400` Problem Details avec `errors`), ressource absente (`404`), lien de pagination, modification et suppression :
+
+```bash
+TOKEN="$TOKEN" ./scripts/test-tp4.sh
+```
+
+### Tests automatisés et validation du contrat
+
+```bash
+cd app
+composer install
+./bin/phpunit
+php bin/console debug:router
+php bin/console lint:container
+find src tests -name '*.php' -print0 | xargs -0 -n1 php -l
+```
+
+Depuis la racine, valide le contrat OpenAPI avec le workflow `.github/workflows/openapi.yml` (Spectral). Les requêtes Bruno de `bruno/mock/` ciblent le mock Prism ; pour tester l'API réelle, sélectionne l'environnement `local` et configure un jeton JWT valide. Le mock-token n'est pas un jeton accepté par l'API réelle.
+
+### Points à vérifier avant remise
+
+- Comparer les statuts réels à ceux des requêtes Bruno de S3 et du contrat OpenAPI.
+- Vérifier `application/problem+json` pour les erreurs `400` et `404` et l'absence de traces d'exception dans les réponses `500`.
+- Exécuter les tests PHPUnit et le test de fumée contre une base de test propre.
+- Le contrat contient les routes CRUD complémentaires des serres et capteurs pour répondre à l'exigence TP4 ; cette extension doit être validée par l'enseignant si le contrat initial devait rester strictement inchangé.
+- Les services métier sont extraits pour le CRUD des serres et capteurs. Certains endpoints de mesure, consigne et arrosage conservent encore de la logique dans `ApiController.php` et pourront être extraits dans une étape ultérieure si l'enseignant interprète la séparation en couches comme obligatoire pour toutes les routes.
+
+Voir `docs/TP4-fichiers.md` pour l'inventaire des changements.

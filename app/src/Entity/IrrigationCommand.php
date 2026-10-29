@@ -57,4 +57,16 @@ class IrrigationCommand
     {
         return $this->requestedAt;
     }
+
+    public function transitionTo(IrrigationStatus $next): void
+    {
+        if ($this->status === $next) return;
+        $allowed = match ($this->status) {
+            IrrigationStatus::Pending => [IrrigationStatus::Running, IrrigationStatus::Failed],
+            IrrigationStatus::Running => [IrrigationStatus::Done, IrrigationStatus::Failed],
+            IrrigationStatus::Done, IrrigationStatus::Failed => [],
+        };
+        if (!in_array($next, $allowed, true)) { throw new \DomainException('Transition de statut interdite.'); }
+        $this->status = $next;
+    }
 }

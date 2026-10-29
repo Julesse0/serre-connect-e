@@ -6,6 +6,7 @@ use App\Entity\Greenhouse;
 use App\Entity\Sensor;
 use App\Enum\SensorType;
 use App\Exception\TooManySensorsException;
+use App\Service\SensorService;
 use App\Tests\DatabaseTestCase;
 
 class SensorRepositoryTest extends DatabaseTestCase
@@ -37,6 +38,6 @@ class SensorRepositoryTest extends DatabaseTestCase
 
         $this->expectException(TooManySensorsException::class);
 
-        $this->em->getRepository(Sensor::class)->register($greenhouse, SensorType::AirHumidity, 'hw-21');
+        self::getContainer()->get(SensorService::class)->create($greenhouse->getId(), SensorType::AirHumidity->value, 'hw-21');
     }
 }
