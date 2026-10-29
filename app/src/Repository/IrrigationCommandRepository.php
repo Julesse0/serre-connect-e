@@ -7,6 +7,7 @@ use App\Entity\Greenhouse;
 use App\Entity\IrrigationCommand;
 use App\Enum\IrrigationStatus;
 use App\Exception\NoActuatorException;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -45,5 +46,30 @@ class IrrigationCommandRepository extends ServiceEntityRepository
             ->orderBy('c.id', 'ASC')
             ->getQuery()
             ->getResult();
+    }
+
+    /** @return array{0: list<IrrigationCommand>, 1: int} */
+    public function listForGreenhouse(Greenhouse $greenhouse, ?IrrigationStatus $status, int $page, int $limit): array
+    {
+        $query = $this->forGreenhouse($greenhouse);
+        if ($status !== null) {
+            $query->andWhere('c.status = :status')->setParameter('status', $status);
+        }
+        $total = (int) (clone $query)->select('COUNT(c.id)')->getQuery()->getSingleScalarResult();
+        $items = $query->select('c')->orderBy('c.id', 'ASC')
+            ->setFirstResult(($page - 1) * $limit)->setMaxResults($limit)->getQuery()->getResult();
+        return [$items, $total];
+    }
+
+    public function findForGreenhouse(Greenhouse $greenhouse, int $commandId): ?IrrigationCommand
+    {
+        return $this->forGreenhouse($greenhouse)->andWhere('c.id = :id')->setParameter('id', $commandId)
+            ->getQuery()->getOneOrNullResult();
+    }
+
+    private function forGreenhouse(Greenhouse $greenhouse): QueryBuilder
+    {
+        return $this->createQueryBuilder('c')->join('c.actuator', 'a')
+            ->where('a.greenhouse = :greenhouse')->setParameter('greenhouse', $greenhouse);
     }
 }

@@ -13,6 +13,7 @@ use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Component\Serializer\Exception\ExtraAttributesException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
@@ -41,6 +42,7 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface
             $exception instanceof InvalidBatchException,
             $exception instanceof \InvalidArgumentException,
             $exception instanceof \JsonException,
+            $exception instanceof ExtraAttributesException,
             $exception instanceof BadRequestHttpException => 400,
             $exception instanceof TooManySensorsException,
             $exception instanceof NoActuatorException,
@@ -94,6 +96,14 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface
                 $errors[] = ['pointer' => '/', 'detail' => 'Le JSON est invalide, incomplet ou contient un champ inconnu.'];
             } elseif ($exception instanceof \InvalidArgumentException || $exception instanceof InvalidBatchException) {
                 $errors[] = ['pointer' => '/', 'detail' => $exception->getMessage()];
+            }
+        }
+        if ($status === 400 && $exception instanceof ExtraAttributesException) {
+            foreach ($exception->getExtraAttributes() as $attribute) {
+                $errors[] = [
+                    'pointer' => '/' . str_replace(['~', '/'], ['~0', '~1'], $attribute),
+                    'detail' => 'Champ inconnu.',
+                ];
             }
         }
         if ($status === 400) {
