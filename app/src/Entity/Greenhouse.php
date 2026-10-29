@@ -25,4 +25,11 @@ class Greenhouse
     {
         return $this->name;
     }
+
+    public function rename(string $name): void
+    {
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > 120) { throw new \InvalidArgumentException('Le nom doit contenir entre 1 et 120 caractères.'); }
+        $this->name = $name;
+    }
 }

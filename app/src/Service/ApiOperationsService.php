@@ -1,0 +1,168 @@
+<?php
+
+namespace App\Service;
+
+use App\Dto\MeasurementBatchPayload;
+use App\Dto\MeasurementInput;
+use App\Dto\HistoryPage;
+use App\Entity\Actuator;
+use App\Entity\Greenhouse;
+use App\Entity\IrrigationCommand;
+use App\Enum\Granularity;
+use App\Enum\IrrigationStatus;
+use App\Enum\SensorType;
+use App\Exception\InvalidBatchException;
+use App\Repository\HumiditySetpointRepository;
+use App\Repository\IrrigationCommandRepository;
+use App\Repository\MeasurementRepository;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+/** Application use cases for resources outside the greenhouse and sensor CRUD services. */
+final class ApiOperationsService
+{
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly GreenhouseService $greenhouses,
+        private readonly MeasurementRepository $measurements,
+        private readonly HumiditySetpointRepository $setpoints,
+        private readonly IrrigationCommandRepository $commands,
+    ) {}
+
+    public function listGreenhouses(mixed $rawPage, mixed $rawLimit): array
+    {
+        [$page, $limit] = $this->pagination($rawPage, $rawLimit);
+        $repo = $this->em->getRepository(Greenhouse::class);
+        return $this->pageData($repo->findBy([], ['id' => 'ASC'], $limit, ($page - 1) * $limit), $page, $limit, $repo->count([]));
+    }
+
+    public function listSensors(int $greenhouseId, mixed $rawPage, mixed $rawLimit): array
+    {
+        $greenhouse = $this->greenhouses->get($greenhouseId);
+        [$page, $limit] = $this->pagination($rawPage, $rawLimit);
+        $repo = $this->em->getRepository(\App\Entity\Sensor::class);
+        $criteria = ['greenhouse' => $greenhouse];
+        return $this->pageData($repo->findBy($criteria, ['id' => 'ASC'], $limit, ($page - 1) * $limit), $page, $limit, $repo->count($criteria));
+    }
+
+    public function listActuators(int $greenhouseId, mixed $rawPage, mixed $rawLimit): array
+    {
+        $greenhouse = $this->greenhouses->get($greenhouseId);
+        [$page, $limit] = $this->pagination($rawPage, $rawLimit);
+        $repo = $this->em->getRepository(Actuator::class);
+        $criteria = ['greenhouse' => $greenhouse];
+        return $this->pageData($repo->findBy($criteria, ['id' => 'ASC'], $limit, ($page - 1) * $limit), $page, $limit, $repo->count($criteria));
+    }
+
+    public function createActuator(int $greenhouseId, string $hardwareId): Actuator
+    {
+        $actuator = new Actuator($this->greenhouses->get($greenhouseId), trim($hardwareId));
+        $this->em->persist($actuator);
+        $this->em->flush();
+        return $actuator;
+    }
+
+    public function ingestMeasurements(int $greenhouseId, MeasurementBatchPayload $payload): int
+    {
+        $inputs = [];
+        foreach ($payload->measurements ?? [] as $index => $measurement) {
+            try {
+                $date = new \DateTimeImmutable($measurement['measuredAt']);
+            } catch (\Throwable) {
+                throw new InvalidBatchException("Date invalide à l'index $index.");
+            }
+            $value = (float) $measurement['value'];
+            if (!is_finite($value)) {
+                throw new InvalidBatchException("Valeur invalide à l'index $index.");
+            }
+            $inputs[] = new MeasurementInput((int) $measurement['sensorId'], $value, $date);
+        }
+        return $this->measurements->insertBatch($this->greenhouses->get($greenhouseId), $inputs);
+    }
+
+    public function latestMeasurements(int $greenhouseId): array
+    {
+        return $this->measurements->latestBySensor($this->greenhouses->get($greenhouseId));
+    }
+
+    public function measurementHistory(int $greenhouseId, array $query): HistoryPage
+    {
+        try {
+            $granularity = Granularity::from((string) ($query['granularity'] ?? ''));
+            $from = new \DateTimeImmutable((string) ($query['from'] ?? ''));
+            $to = new \DateTimeImmutable((string) ($query['to'] ?? ''));
+            $type = isset($query['type']) ? SensorType::from((string) $query['type']) : null;
+        } catch (\Throwable) {
+            throw new \InvalidArgumentException('granularity, from, to et type doivent être valides.');
+        }
+        [$page, $limit] = $this->pagination($query['page'] ?? 1, $query['limit'] ?? 50);
+        return $this->measurements->history($this->greenhouses->get($greenhouseId), $granularity, $from, $to, $type, $page, $limit);
+    }
+
+    public function currentSetpoint(int $greenhouseId): \App\Entity\HumiditySetpoint
+    {
+        $setpoint = $this->setpoints->current($this->greenhouses->get($greenhouseId));
+        if ($setpoint === null) {
+            throw new NotFoundHttpException('Aucune consigne définie.');
+        }
+        return $setpoint;
+    }
+
+    public function defineSetpoint(int $greenhouseId, float $value): \App\Entity\HumiditySetpoint
+    {
+        return $this->setpoints->define($this->greenhouses->get($greenhouseId), $value);
+    }
+
+    public function listCommands(int $greenhouseId, mixed $rawStatus, mixed $rawPage, mixed $rawLimit): array
+    {
+        $greenhouse = $this->greenhouses->get($greenhouseId);
+        [$page, $limit] = $this->pagination($rawPage, $rawLimit);
+        $status = null;
+        if ($rawStatus !== null) {
+            $status = IrrigationStatus::tryFrom((string) $rawStatus);
+            if ($status === null) {
+                throw new \InvalidArgumentException('Statut invalide.');
+            }
+        }
+        [$items, $total] = $this->commands->listForGreenhouse($greenhouse, $status, $page, $limit);
+        return $this->pageData($items, $page, $limit, $total);
+    }
+
+    public function requestIrrigation(int $greenhouseId, int $durationSeconds): IrrigationCommand
+    {
+        return $this->commands->request($this->greenhouses->get($greenhouseId), $durationSeconds);
+    }
+
+    public function command(int $greenhouseId, int $commandId): IrrigationCommand
+    {
+        $command = $this->commands->findForGreenhouse($this->greenhouses->get($greenhouseId), $commandId);
+        if ($command === null) {
+            throw new NotFoundHttpException('Commande introuvable dans cette serre.');
+        }
+        return $command;
+    }
+
+    public function updateCommand(int $greenhouseId, int $commandId, string $status): IrrigationCommand
+    {
+        $next = IrrigationStatus::from($status);
+        $command = $this->command($greenhouseId, $commandId);
+        $command->transitionTo($next);
+        $this->em->flush();
+        return $command;
+    }
+
+    private function pagination(mixed $rawPage, mixed $rawLimit): array
+    {
+        $page = filter_var($rawPage, FILTER_VALIDATE_INT);
+        $limit = filter_var($rawLimit, FILTER_VALIDATE_INT);
+        if ($page === false || $page < 1 || $limit === false || $limit < 1 || $limit > 100) {
+            throw new \InvalidArgumentException('page doit être >= 1 et limit compris entre 1 et 100.');
+        }
+        return [$page, $limit];
+    }
+
+    private function pageData(array $items, int $page, int $limit, int $total): array
+    {
+        return ['items' => $items, 'page' => $page, 'limit' => $limit, 'total' => $total];
+    }
+}

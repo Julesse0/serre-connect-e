@@ -43,4 +43,12 @@ class Sensor
     {
         return $this->hardwareId;
     }
+
+    public function update(SensorType $type, string $hardwareId): void
+    {
+        $hardwareId = trim($hardwareId);
+        if ($hardwareId === '' || mb_strlen($hardwareId) > 80) { throw new \InvalidArgumentException('hardwareId doit contenir entre 1 et 80 caractères.'); }
+        $this->type = $type;
+        $this->hardwareId = $hardwareId;
+    }
 }

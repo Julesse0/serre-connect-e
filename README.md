@@ -53,3 +53,115 @@ React permet de composer l’application à partir de composants réutilisables,
 - Définir une consigne d’humidité
 - Déclencher un arrosage manuel
 - Envoyer des mesures par lots
+
+## TP4 — Implémentation de l'API conforme au contrat
+
+### Architecture
+
+- `src/Controller/ApiController.php` : couche HTTP, routes Symfony et mise en forme des réponses ; elle délègue les cas d'usage aux services.
+- `src/Dto/*Payload.php` : objets d'entrée validés avec les contraintes Symfony Validator et `MapRequestPayload`.
+- `src/Service/GreenhouseService.php` et `src/Service/SensorService.php` : règles métier CRUD des deux ressources principales.
+- `src/Service/ApiOperationsService.php` : cas d'usage des mesures, actionneurs, consignes et commandes d'arrosage, ainsi que pagination et validation des paramètres métier.
+- `src/Repository/` : accès à PostgreSQL via Doctrine.
+- `src/EventSubscriber/ApiExceptionSubscriber.php` : gestion globale des erreurs `kernel.exception`, au format `application/problem+json`.
+
+Les listes paginées utilisent une pagination par offset (`page` et `limit`) : elle est simple à parcourir pour le TP, les résultats sont triés par identifiant et `limit` est plafonné à 100. Les réponses incluent `links.self`, `links.previous` si applicable et `links.next` si une page suivante existe.
+
+### Démarrer l'API (Docker)
+
+Prérequis : Docker Desktop ou Docker Engine avec Compose v2. Pour générer un JWT et lancer le script de fumée fourni, il faut aussi PHP CLI 8.2 ou supérieur, `curl` et Bash (Git Bash sous Windows ou WSL).
+
+Depuis la racine du dépôt :
+
+```bash
+cp app/.env.example app/.env
+cp app/.env.example app/.env.local
+```
+
+Sous PowerShell, les deux copies équivalentes sont :
+
+```powershell
+Copy-Item app/.env.example app/.env
+Copy-Item app/.env.example app/.env.local
+```
+
+Dans `app/.env.local`, remplace `APP_SECRET` et `JWT_SECRET` par deux valeurs différentes générées avec `php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"`. Ne partage pas et ne committe pas ce fichier. La `DATABASE_URL` de l'exemple correspond au service `database` du `docker-compose.yml` fourni. `app/.env` contient les valeurs par défaut nécessaires notamment en environnement de test ; conserve ce fichier local et non committé.
+
+Puis :
+
+```bash
+docker compose up -d --build
+docker compose exec web composer install
+docker compose exec web php bin/console doctrine:migrations:migrate --no-interaction
+```
+
+L'API écoute ensuite sur `http://localhost:3000/v1`. Vérifie le démarrage avec :
+
+```bash
+docker compose ps
+docker compose logs --tail=100 web
+curl -i http://localhost:3000/v1/greenhouses
+```
+
+La dernière requête sans JWT doit être refusée en `401` avec `Content-Type: application/problem+json`.
+
+### Générer un JWT local et tester les endpoints
+
+Le jeton doit être généré avec le `JWT_SECRET` de `app/.env.local`. Sous PowerShell :
+
+```powershell
+$jwtLine = Get-Content app/.env.local | Where-Object { $_ -match '^JWT_SECRET=' } | Select-Object -First 1
+$env:JWT_SECRET = ($jwtLine -replace '^JWT_SECRET=', '').Trim().Trim('"')
+$token = (php scripts/generate-dev-jwt.php).Trim()
+curl.exe -i http://localhost:3000/v1/greenhouses -H ("Authorization: Bearer " + $token)
+```
+
+Sous Bash (Linux, macOS, Git Bash ou WSL) :
+
+```bash
+export JWT_SECRET="valeur-de-JWT_SECRET-de-app/.env.local"
+TOKEN="$(php scripts/generate-dev-jwt.php)"
+curl -i http://localhost:3000/v1/greenhouses \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Lance le test de fumée qui vérifie création (`201` + `Location`), champs inconnus (`400` Problem Details avec `errors`), ressource absente (`404`), lien de pagination, modification et suppression :
+
+```bash
+TOKEN="$TOKEN" ./scripts/test-tp4.sh
+```
+
+Depuis PowerShell, si Git Bash est dans le `PATH` et que `$token` a été généré dans la même session :
+
+```powershell
+bash -c "TOKEN='$token' ./scripts/test-tp4.sh"
+```
+
+### Tests automatisés et validation du contrat
+
+```bash
+docker compose exec web composer install
+docker compose exec web php bin/console doctrine:database:create --env=test --if-not-exists
+docker compose exec web php bin/console doctrine:migrations:migrate --env=test --no-interaction
+docker compose exec web ./vendor/bin/phpunit
+docker compose exec web php bin/console debug:router
+docker compose exec web php bin/console lint:container
+```
+
+Depuis la racine, tu peux valider le contrat OpenAPI localement (Node.js/npm requis) :
+
+```bash
+npx --yes @stoplight/spectral-cli@6.15.0 lint openapi.yaml --fail-severity=hint
+```
+
+Le workflow `.github/workflows/openapi.yml` exécute aussi Spectral sur GitHub Actions. Les requêtes Bruno de `bruno/mock/` ciblent le mock Prism ; pour tester l'API réelle, sélectionne l'environnement `local` et configure un jeton JWT valide. Le mock-token n'est pas un jeton accepté par l'API réelle.
+
+### Points à vérifier avant remise
+
+- Comparer les statuts réels à ceux des requêtes Bruno de S3 et du contrat OpenAPI.
+- Vérifier `application/problem+json` pour les erreurs `400` et `404` et l'absence de traces d'exception dans les réponses `500`.
+- Exécuter les tests PHPUnit et le test de fumée contre une base de test propre.
+- Le contrat contient les routes CRUD complémentaires des serres et capteurs pour répondre à l'exigence TP4 ; cette extension doit être validée par l'enseignant si le contrat initial devait rester strictement inchangé.
+- Les règles métier et l'accès aux données sont délégués aux services et dépôts ; le contrôleur conserve le routage HTTP et la mise en forme des réponses.
+
+Voir `docs/TP4-fichiers.md` pour l'inventaire des changements.
