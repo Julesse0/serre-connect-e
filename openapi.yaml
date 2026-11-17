@@ -510,7 +510,7 @@ paths:
         Renvoie des **agrégats** (moyenne, minimum, maximum, nombre de mesures) regroupés par
         heure ou par jour et par type de capteur, triés par intervalle puis par type.
         Les mesures brutes ne sont jamais renvoyées. La période `from` (incluse) → `to` (exclue)
-        doit être cohérente : `from` doit précéder `to`.
+        produit une liste vide si `from` est égal ou postérieur à `to`.
       tags: [Mesures]
       parameters:
         - name: granularity

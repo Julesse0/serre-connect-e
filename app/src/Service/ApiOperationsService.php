@@ -67,7 +67,7 @@ final class ApiOperationsService
         $inputs = [];
         foreach ($payload->measurements ?? [] as $index => $measurement) {
             try {
-                $date = new \DateTimeImmutable($measurement['measuredAt']);
+                $date = self::parseDateTime($measurement['measuredAt']);
             } catch (\Throwable) {
                 throw new InvalidBatchException("Date invalide à l'index $index.");
             }
@@ -89,14 +89,28 @@ final class ApiOperationsService
     {
         try {
             $granularity = Granularity::from((string) ($query['granularity'] ?? ''));
-            $from = new \DateTimeImmutable((string) ($query['from'] ?? ''));
-            $to = new \DateTimeImmutable((string) ($query['to'] ?? ''));
+            $from = self::parseDateTime($query['from'] ?? null);
+            $to = self::parseDateTime($query['to'] ?? null);
             $type = isset($query['type']) ? SensorType::from((string) $query['type']) : null;
         } catch (\Throwable) {
             throw new \InvalidArgumentException('granularity, from, to et type doivent être valides.');
         }
         [$page, $limit] = $this->pagination($query['page'] ?? 1, $query['limit'] ?? 50);
         return $this->measurements->history($this->greenhouses->get($greenhouseId), $granularity, $from, $to, $type, $page, $limit);
+    }
+
+    private static function parseDateTime(mixed $value): \DateTimeImmutable
+    {
+        if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-](?:0\d|1\d|2[0-3]):[0-5]\d)$/', $value)) {
+            throw new \InvalidArgumentException('La date doit respecter le format RFC 3339.');
+        }
+
+        $date = new \DateTimeImmutable($value);
+        if (\DateTimeImmutable::getLastErrors() !== false) {
+            throw new \InvalidArgumentException('La date RFC 3339 est invalide.');
+        }
+
+        return $date;
     }
 
     public function currentSetpoint(int $greenhouseId): \App\Entity\HumiditySetpoint

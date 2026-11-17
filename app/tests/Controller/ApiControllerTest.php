@@ -153,6 +153,14 @@ final class ApiControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(201);
         self::assertSame(1, json_decode($this->client->getResponse()->getContent(), true)['accepted']);
 
+        $integerFloatSensorId = json_encode(['measurements' => [[
+            'sensorId' => (float) $sensor->getId(),
+            'value' => 24.5,
+            'measuredAt' => '2026-01-01T10:01:00Z',
+        ]]], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
+        $this->client->request('POST', $base, [], [], ['CONTENT_TYPE' => 'application/json'], $integerFloatSensorId);
+        self::assertResponseStatusCodeSame(201);
+
         $this->client->jsonRequest('POST', $base, ['measurements' => [['sensorId' => 999999, 'value' => 1, 'measuredAt' => '2026-01-01T10:00:00Z']]]);
         self::assertProblem(404, $this->client);
 
@@ -169,6 +177,8 @@ final class ApiControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSame([], json_decode($this->client->getResponse()->getContent(), true)['items']);
         $this->client->request('GET', $base.'/history?granularity=invalid&from=x&to=y');
+        self::assertProblem(400, $this->client);
+        $this->client->request('GET', $base.'/history?granularity=day&from=2000-01-01T00:00:01Z&to=');
         self::assertProblem(400, $this->client);
     }
 
