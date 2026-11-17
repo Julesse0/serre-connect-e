@@ -12,6 +12,8 @@
 - `app/src/Service/GreenhouseService.php` : logique métier CRUD des serres.
 - `app/src/Service/SensorService.php` : logique métier CRUD des capteurs.
 - `app/src/Service/ApiOperationsService.php` : cas d'usage métier des mesures, actionneurs, consignes, commandes d'arrosage et pagination.
+- `app/src/Controller/HealthController.php` : endpoint `/health/live` pour le contrôle de disponibilité et le job de contrat.
+- `app/tests/Controller/ApiControllerTest.php` : tests HTTP d'intégration Symfony via `WebTestCase`.
 - `app/tests/Dto/PayloadValidationTest.php` : tests unitaires de validation des DTO.
 - `scripts/generate-dev-jwt.php` : génération d'un JWT de développement pour tester les routes protégées.
 - `scripts/test-tp4.sh` : test de fumée HTTP des statuts, Location, erreurs RFC 9457 et pagination.
@@ -26,6 +28,7 @@
 - `docker-compose.yml` : publication HTTP sur le port 3000 conformément au point de contrôle TP4.
 - `openapi.yaml` : serveur local en port 3000 et schéma des liens de pagination.
 - `README.md` : commandes reproductibles de lancement et de test.
+- `.github/workflows/ci.yml` : jobs d'intégration continue PHPUnit/Spectral et Schemathesis.
 - `IA.md` : déclaration de l'aide ChatGPT pour les modifications TP4.
 
 ## Fichiers supprimés

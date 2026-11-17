@@ -23,4 +23,10 @@ L’outil a été utilisé pour :
 - Outil : ChatGPT (OpenAI).
 - Usage : revue de conformité par rapport à l'énoncé TP4, proposition et préparation de DTO Symfony validés par Validator, intégration de `MapRequestPayload` sur les opérations CRUD des serres et capteurs, extraction des services métier CRUD, amélioration du gestionnaire RFC 9457, ajout des liens de pagination et rédaction des procédures de test.
 - Partie concernée : contrôleur API, DTO d'entrée, services métier, gestionnaire d'exceptions, contrat OpenAPI, configuration et documentation de test.
-- Vérification humainedok : installation Composer, tests PHPUnit, démarrage Docker et tests HTTP réels doivent être exécutés avant la remise.
+- Vérification humaine : installation Composer, tests PHPUnit, démarrage Docker et tests HTTP réels doivent être exécutés avant la remise.
+
+## Aide complémentaire utilisée pour la préparation S5
+- Outil : ChatGPT (OpenAI).
+- Usage : audit des critères S5, extraction des cas d'usage HTTP hors du contrôleur, proposition d'une route de santé, de tests d'intégration `WebTestCase` et d'un workflow GitHub Actions avec PHPUnit, Spectral et Schemathesis ; analyse de l'échec Schemathesis ST204 et correction de la propagation de l'en-tête `Allow` avec son test d'intégration.
+- Partie concernée : services, contrôleurs, gestionnaire d'exceptions, tests d'intégration, workflow CI, README et cette déclaration.
+- Vérification faite manuellement (par un humain quoi) : exécuter PHPUnit et le workflow CI, lire le rapport Schemathesis, reproduire un échec réel, puis ajouter le correctif dédié `fix(s05)` et son test.

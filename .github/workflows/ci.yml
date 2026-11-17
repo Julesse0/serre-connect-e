@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare local environment
+        run: |
+          cp app/.env.example app/.env
+          cp app/.env.example app/.env.local
+      - name: Start API and database
+        run: docker compose up -d --build
+      - name: Install dependencies
+        run: docker compose exec -T web composer install --no-interaction --prefer-dist
+      - name: Prepare test database
+        run: |
+          docker compose exec -T web php bin/console doctrine:database:create --env=test --if-not-exists
+          docker compose exec -T web php bin/console doctrine:migrations:migrate --env=test --no-interaction
+      - name: PHPUnit
+        run: docker compose exec -T web ./vendor/bin/phpunit
+      - name: Spectral OpenAPI lint
+        run: npx --yes @stoplight/spectral-cli@6.15.0 lint openapi.yaml --fail-severity=hint
+      - name: Stop services
+        if: always()
+        run: docker compose down -v
+
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+      - name: Prepare local environment
+        run: |
+          cp app/.env.example app/.env
+          cp app/.env.example app/.env.local
+          sed -i 's/^JWT_SECRET=.*/JWT_SECRET=ci-contract-secret/' app/.env.local
+      - name: Start API and database
+        run: docker compose up -d --build
+      - name: Install dependencies
+        run: docker compose exec -T web composer install --no-interaction --prefer-dist
+      - name: Apply database migrations
+        run: docker compose exec -T web php bin/console doctrine:migrations:migrate --no-interaction
+      - name: Wait for API
+        run: curl --retry 10 --retry-connrefused --retry-delay 2 --fail http://localhost:3000/health/live
+      - name: Run Schemathesis
+        env:
+          JWT_SECRET: ci-contract-secret
+        run: |
+          TOKEN="$(php scripts/generate-dev-jwt.php)"
+          docker run --rm --network host \
+            -v "$PWD:/specs" \
+            ghcr.io/schemathesis/schemathesis:stable \
+            run /specs/openapi.yaml --url http://localhost:3000/v1 \
+            --checks all -H "Authorization: Bearer $TOKEN"
+      - name: Stop services
+        if: always()
+        run: docker compose down -v
