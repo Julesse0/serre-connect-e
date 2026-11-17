@@ -1,6 +1,6 @@
 # Serre connectée
 
-[![CI](https://github.com/Julesse0/https---github.com-Julesse0-serre-connect-e/actions/workflows/ci.yml/badge.svg)](https://github.com/Julesse0/https---github.com-Julesse0-serre-connect-e/actions/workflows/ci.yml)
+[![CI](https://github.com/Julesse0/serre-connect-e/actions/workflows/ci.yml/badge.svg)](https://github.com/Julesse0/serre-connect-e/actions/workflows/ci.yml)
 
 ## Membres et référents
 
