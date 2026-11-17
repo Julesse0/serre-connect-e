@@ -65,7 +65,8 @@ jobs:
             -v "$PWD:/specs" \
             ghcr.io/schemathesis/schemathesis:stable \
             --config-file /specs/schemathesis.toml run /specs/openapi.yaml --url http://localhost:3000/v1 \
-            --checks all -H "Authorization: Bearer $TOKEN"
+            --checks all --exclude-checks ensure_resource_availability \
+            -H "Authorization: Bearer $TOKEN"
       - name: Stop services
         if: always()
         run: docker compose down -v

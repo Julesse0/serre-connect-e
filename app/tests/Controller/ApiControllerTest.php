@@ -165,6 +165,9 @@ final class ApiControllerTest extends WebTestCase
         $this->client->request('GET', $base.'/history?granularity=hour&from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z');
         self::assertResponseIsSuccessful();
         self::assertCount(1, json_decode($this->client->getResponse()->getContent(), true)['items']);
+        $this->client->request('GET', $base.'/history?granularity=day&from=2026-01-01T00:00:00Z&to=2026-01-01T00:00:00Z');
+        self::assertResponseIsSuccessful();
+        self::assertSame([], json_decode($this->client->getResponse()->getContent(), true)['items']);
         $this->client->request('GET', $base.'/history?granularity=invalid&from=x&to=y');
         self::assertProblem(400, $this->client);
     }

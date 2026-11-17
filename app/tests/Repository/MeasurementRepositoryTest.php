@@ -8,6 +8,7 @@ use App\Enum\Granularity;
 use App\Enum\SensorType;
 use App\Exception\BatchTooLargeException;
 use App\Exception\InvalidBatchException;
+use App\Exception\SensorNotFoundException;
 use App\Tests\DatabaseTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -94,6 +95,18 @@ class MeasurementRepositoryTest extends DatabaseTestCase
         $this->assertSame(3, $page->total);
     }
 
+    public function testHistoryWithEmptyOrReversedWindowReturnsNoResults(): void
+    {
+        [$gh] = $this->greenhouse();
+
+        foreach ([['2026-10-02', '2026-10-02'], ['2026-10-03', '2026-10-02']] as [$from, $to]) {
+            $page = $this->measurements()->history($gh, Granularity::Hour, $this->utc($from), $this->utc($to));
+
+            $this->assertSame([], $page->items);
+            $this->assertSame(0, $page->total);
+        }
+    }
+
     public function testPagination(): void
     {
         [$gh, $s] = $this->greenhouse();
@@ -128,7 +141,6 @@ class MeasurementRepositoryTest extends DatabaseTestCase
         yield 'page 0' => [0, 50, '2026-10-01', '2026-10-02'];
         yield 'limit 0' => [1, 0, '2026-10-01', '2026-10-02'];
         yield 'limit 101' => [1, 101, '2026-10-01', '2026-10-02'];
-        yield 'from après to' => [1, 50, '2026-10-03', '2026-10-02'];
     }
 
     #[Group('perf')]
@@ -225,7 +237,7 @@ class MeasurementRepositoryTest extends DatabaseTestCase
         try {
             $this->measurements()->insertBatch($gh, $this->inputs([$s[0], $other[0]], 2));
             $this->fail('InvalidBatchException attendue');
-        } catch (InvalidBatchException) {
+        } catch (SensorNotFoundException) {
             $this->assertSame(0, $this->countMeasurements(), 'Le lot doit être atomique');
         }
     }

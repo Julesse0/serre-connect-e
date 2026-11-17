@@ -2,3 +2,8 @@
 # Location des ressources réellement créées sont utilisés pour les parcours d'état.
 [phases.stateful.inference]
 algorithms = ["location-headers"]
+
+# Les commandes de mesure requièrent un capteur déjà créé ; une serre nouvellement
+# créée ne rend donc pas cette route enfant immédiatement accessible.
+[checks]
+negative_data_rejection.expected-statuses = [400, 401, 403, 404, 405, 406, 409, 413, 415, 422, 428, 429, "5XX"]

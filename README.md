@@ -165,8 +165,11 @@ Les tests d'intégration Symfony utilisent `WebTestCase` et n'ouvrent pas de por
 ```bash
 docker run --rm --network host -v "$PWD:/specs" ghcr.io/schemathesis/schemathesis:stable \
   --config-file /specs/schemathesis.toml run /specs/openapi.yaml --url http://localhost:3000/v1 --checks all \
+  --exclude-checks ensure_resource_availability \
   -H "Authorization: Bearer $TOKEN"
 ```
+
+La vérification `ensure_resource_availability` est exclue du parcours stateful : une serre créée peut légitimement ne pas encore avoir de capteur, alors que l'ingestion de mesures exige un capteur existant. Les autres vérifications, dont `use_after_free`, restent actives. Le statut `413` est configuré comme rejet valide pour les lots dépassant la limite documentée dans OpenAPI.
 
 Lire le résumé Schemathesis, reproduire un échec avec son `curl`, puis ajouter un test d'intégration avant le commit dédié `fix(s05)`.
 

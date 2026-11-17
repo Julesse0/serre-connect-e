@@ -67,7 +67,9 @@ class MeasurementRepository extends ServiceEntityRepository
             throw new \InvalidArgumentException('page >= 1 et 1 <= limit <= ' . self::MAX_PAGE_SIZE);
         }
         if ($from >= $to) {
-            throw new \InvalidArgumentException('La date de début doit précéder la date de fin.');
+            // Une fenêtre vide ou inversée ne contient aucune mesure. Cette règle
+            // permet aussi de représenter le cas from=to sans contrainte de schéma relationnelle.
+            return new HistoryPage([], $page, $limit, 0);
         }
 
         $params = ['gh' => $greenhouse->getId(), 'from' => self::toDb($from), 'to' => self::toDb($to)];
