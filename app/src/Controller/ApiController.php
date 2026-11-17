@@ -26,6 +26,8 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/v1')]
 final class ApiController
 {
+    private const INT_ID_REQUIREMENT = '(?:[1-9]|[1-9]\\d{1,8}|1\\d{9}|20\\d{8}|21[0-3]\\d{7}|214[0-6]\\d{6}|2147[0-3]\\d{5}|21474[0-7]\\d{4}|214748[0-2]\\d{3}|2147483[0-5]\\d{2}|21474836[0-3]\\d|214748364[0-7])';
+
     public function __construct(
         private readonly GreenhouseService $greenhouses,
         private readonly SensorService $sensors,
@@ -47,26 +49,26 @@ final class ApiController
         return $this->created($this->greenhouse($greenhouse), '/v1/greenhouses/'.$greenhouse->getId());
     }
 
-    #[Route('/greenhouses/{greenhouseId}', methods: ['GET'], requirements: ['greenhouseId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}', methods: ['GET'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function getGreenhouse(int $greenhouseId): JsonResponse
     {
         return $this->json($this->greenhouse($this->greenhouses->get($greenhouseId)));
     }
 
-    #[Route('/greenhouses/{greenhouseId}', methods: ['PUT'], requirements: ['greenhouseId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}', methods: ['PUT'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function updateGreenhouse(int $greenhouseId, #[MapRequestPayload(acceptFormat: 'json', serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] GreenhousePayload $payload): JsonResponse
     {
         return $this->json($this->greenhouse($this->greenhouses->update($greenhouseId, (string) $payload->name)));
     }
 
-    #[Route('/greenhouses/{greenhouseId}', methods: ['DELETE'], requirements: ['greenhouseId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}', methods: ['DELETE'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function deleteGreenhouse(int $greenhouseId): Response
     {
         $this->greenhouses->delete($greenhouseId);
         return new Response('', Response::HTTP_NO_CONTENT);
     }
 
-    #[Route('/greenhouses/{greenhouseId}/sensors', methods: ['GET'], requirements: ['greenhouseId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/sensors', methods: ['GET'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function listSensors(int $greenhouseId, Request $request): JsonResponse
     {
         return $this->page($request, $this->operations->listSensors(
@@ -74,34 +76,34 @@ final class ApiController
         ), fn (Sensor $item) => $this->sensor($item));
     }
 
-    #[Route('/greenhouses/{greenhouseId}/sensors', methods: ['POST'], requirements: ['greenhouseId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/sensors', methods: ['POST'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function createSensor(int $greenhouseId, #[MapRequestPayload(acceptFormat: 'json', serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] SensorPayload $payload): JsonResponse
     {
         $sensor = $this->sensors->create($greenhouseId, (string) $payload->type, (string) $payload->hardwareId);
         return $this->created($this->sensor($sensor), '/v1/greenhouses/'.$greenhouseId.'/sensors/'.$sensor->getId());
     }
 
-    #[Route('/greenhouses/{greenhouseId}/sensors/{sensorId}', methods: ['GET'], requirements: ['greenhouseId' => '\\d+', 'sensorId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/sensors/{sensorId}', methods: ['GET'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT, 'sensorId' => self::INT_ID_REQUIREMENT])]
     public function getSensor(int $greenhouseId, int $sensorId): JsonResponse
     {
         return $this->json($this->sensor($this->sensors->get($greenhouseId, $sensorId)));
     }
 
-    #[Route('/greenhouses/{greenhouseId}/sensors/{sensorId}', methods: ['PUT'], requirements: ['greenhouseId' => '\\d+', 'sensorId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/sensors/{sensorId}', methods: ['PUT'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT, 'sensorId' => self::INT_ID_REQUIREMENT])]
     public function updateSensor(int $greenhouseId, int $sensorId, #[MapRequestPayload(acceptFormat: 'json', serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] SensorPayload $payload): JsonResponse
     {
         $sensor = $this->sensors->update($greenhouseId, $sensorId, (string) $payload->type, (string) $payload->hardwareId);
         return $this->json($this->sensor($sensor));
     }
 
-    #[Route('/greenhouses/{greenhouseId}/sensors/{sensorId}', methods: ['DELETE'], requirements: ['greenhouseId' => '\\d+', 'sensorId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/sensors/{sensorId}', methods: ['DELETE'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT, 'sensorId' => self::INT_ID_REQUIREMENT])]
     public function deleteSensor(int $greenhouseId, int $sensorId): Response
     {
         $this->sensors->delete($greenhouseId, $sensorId);
         return new Response('', Response::HTTP_NO_CONTENT);
     }
 
-    #[Route('/greenhouses/{greenhouseId}/actuators', methods: ['GET'], requirements: ['greenhouseId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/actuators', methods: ['GET'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function listActuators(int $greenhouseId, Request $request): JsonResponse
     {
         return $this->page($request, $this->operations->listActuators(
@@ -109,20 +111,20 @@ final class ApiController
         ), fn (Actuator $item) => $this->actuator($item));
     }
 
-    #[Route('/greenhouses/{greenhouseId}/actuators', methods: ['POST'], requirements: ['greenhouseId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/actuators', methods: ['POST'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function createActuator(int $greenhouseId, #[MapRequestPayload(acceptFormat: 'json', serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] ActuatorPayload $payload): JsonResponse
     {
         $actuator = $this->operations->createActuator($greenhouseId, (string) $payload->hardwareId);
         return $this->created($this->actuator($actuator), '/v1/greenhouses/'.$greenhouseId.'/actuators/'.$actuator->getId());
     }
 
-    #[Route('/greenhouses/{greenhouseId}/measurements', methods: ['POST'], requirements: ['greenhouseId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/measurements', methods: ['POST'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function ingestMeasurements(int $greenhouseId, #[MapRequestPayload(acceptFormat: 'json', serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] MeasurementBatchPayload $payload): JsonResponse
     {
         return $this->json(['accepted' => $this->operations->ingestMeasurements($greenhouseId, $payload)], Response::HTTP_CREATED);
     }
 
-    #[Route('/greenhouses/{greenhouseId}/measurements/latest', methods: ['GET'], requirements: ['greenhouseId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/measurements/latest', methods: ['GET'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function latestMeasurements(int $greenhouseId): JsonResponse
     {
         $items = array_map(fn ($measurement) => [
@@ -134,7 +136,7 @@ final class ApiController
         return $this->json(['items' => $items]);
     }
 
-    #[Route('/greenhouses/{greenhouseId}/measurements/history', methods: ['GET'], requirements: ['greenhouseId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/measurements/history', methods: ['GET'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function measurementHistory(int $greenhouseId, Request $request): JsonResponse
     {
         $data = $this->operations->measurementHistory($greenhouseId, $request->query->all());
@@ -154,19 +156,19 @@ final class ApiController
         ]);
     }
 
-    #[Route('/greenhouses/{greenhouseId}/humidity-setpoint', methods: ['GET'], requirements: ['greenhouseId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/humidity-setpoint', methods: ['GET'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function getSetpoint(int $greenhouseId): JsonResponse
     {
         return $this->json($this->setpoint($this->operations->currentSetpoint($greenhouseId)));
     }
 
-    #[Route('/greenhouses/{greenhouseId}/humidity-setpoint', methods: ['PUT'], requirements: ['greenhouseId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/humidity-setpoint', methods: ['PUT'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function putSetpoint(int $greenhouseId, #[MapRequestPayload(acceptFormat: 'json', serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] HumiditySetpointPayload $payload): JsonResponse
     {
         return $this->json($this->setpoint($this->operations->defineSetpoint($greenhouseId, (float) $payload->value)));
     }
 
-    #[Route('/greenhouses/{greenhouseId}/irrigation-commands', methods: ['GET'], requirements: ['greenhouseId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/irrigation-commands', methods: ['GET'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function listCommands(int $greenhouseId, Request $request): JsonResponse
     {
         return $this->page($request, $this->operations->listCommands(
@@ -177,20 +179,20 @@ final class ApiController
         ), fn (IrrigationCommand $item) => $this->command($item));
     }
 
-    #[Route('/greenhouses/{greenhouseId}/irrigation-commands', methods: ['POST'], requirements: ['greenhouseId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/irrigation-commands', methods: ['POST'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function requestIrrigation(int $greenhouseId, #[MapRequestPayload(acceptFormat: 'json', serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] IrrigationCommandPayload $payload): JsonResponse
     {
         $command = $this->operations->requestIrrigation($greenhouseId, (int) $payload->durationSeconds);
         return $this->created($this->command($command), '/v1/greenhouses/'.$greenhouseId.'/irrigation-commands/'.$command->getId());
     }
 
-    #[Route('/greenhouses/{greenhouseId}/irrigation-commands/{commandId}', methods: ['GET'], requirements: ['greenhouseId' => '\\d+', 'commandId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/irrigation-commands/{commandId}', methods: ['GET'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT, 'commandId' => self::INT_ID_REQUIREMENT])]
     public function getCommand(int $greenhouseId, int $commandId): JsonResponse
     {
         return $this->json($this->command($this->operations->command($greenhouseId, $commandId)));
     }
 
-    #[Route('/greenhouses/{greenhouseId}/irrigation-commands/{commandId}', methods: ['PATCH'], requirements: ['greenhouseId' => '\\d+', 'commandId' => '\\d+'])]
+    #[Route('/greenhouses/{greenhouseId}/irrigation-commands/{commandId}', methods: ['PATCH'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT, 'commandId' => self::INT_ID_REQUIREMENT])]
     public function updateCommand(int $greenhouseId, int $commandId, #[MapRequestPayload(acceptFormat: 'json', serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] IrrigationStatusPayload $payload): JsonResponse
     {
         return $this->json($this->command($this->operations->updateCommand($greenhouseId, $commandId, (string) $payload->status)));

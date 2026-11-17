@@ -12,6 +12,7 @@ use App\Enum\Granularity;
 use App\Enum\SensorType;
 use App\Exception\BatchTooLargeException;
 use App\Exception\InvalidBatchException;
+use App\Exception\SensorNotFoundException;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -138,7 +139,7 @@ class MeasurementRepository extends ServiceEntityRepository
             [ParameterType::INTEGER, ArrayParameterType::INTEGER]
         );
         if ($known !== count($ids)) {
-            throw new InvalidBatchException('Un capteur est inconnu ou n\'appartient pas à cette serre.');
+            throw new SensorNotFoundException('Un capteur est inconnu ou n\'appartient pas à cette serre.');
         }
 
         return (int) $this->conn()->executeStatement(

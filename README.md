@@ -164,7 +164,7 @@ Les tests d'intégration Symfony utilisent `WebTestCase` et n'ouvrent pas de por
 
 ```bash
 docker run --rm --network host -v "$PWD:/specs" ghcr.io/schemathesis/schemathesis:stable \
-  run /specs/openapi.yaml --url http://localhost:3000/v1 --checks all \
+  --config-file /specs/schemathesis.toml run /specs/openapi.yaml --url http://localhost:3000/v1 --checks all \
   -H "Authorization: Bearer $TOKEN"
 ```
 

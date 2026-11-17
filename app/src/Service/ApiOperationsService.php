@@ -155,7 +155,7 @@ final class ApiOperationsService
     {
         $page = filter_var($rawPage, FILTER_VALIDATE_INT);
         $limit = filter_var($rawLimit, FILTER_VALIDATE_INT);
-        if ($page === false || $page < 1 || $limit === false || $limit < 1 || $limit > 100) {
+        if ($page === false || $page < 1 || $page > 92233720368547759 || $limit === false || $limit < 1 || $limit > 100) {
             throw new \InvalidArgumentException('page doit être >= 1 et limit compris entre 1 et 100.');
         }
         return [$page, $limit];

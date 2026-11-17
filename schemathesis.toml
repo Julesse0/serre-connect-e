@@ -1,0 +1,4 @@
+# La consigne est optionnelle et renvoie 404 avant son premier PUT ; seuls les liens
+# Location des ressources réellement créées sont utilisés pour les parcours d'état.
+[phases.stateful.inference]
+algorithms = ["location-headers"]

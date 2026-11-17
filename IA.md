@@ -29,4 +29,6 @@ L’outil a été utilisé pour :
 - Outil : ChatGPT (OpenAI).
 - Usage : audit des critères S5, extraction des cas d'usage HTTP hors du contrôleur, proposition d'une route de santé, de tests d'intégration `WebTestCase` et d'un workflow GitHub Actions avec PHPUnit, Spectral et Schemathesis ; analyse de l'échec Schemathesis ST204 et correction de la propagation de l'en-tête `Allow` avec son test d'intégration.
 - Partie concernée : services, contrôleurs, gestionnaire d'exceptions, tests d'intégration, workflow CI, README et cette déclaration.
-- Vérification faite manuellement (par un humain quoi) : exécuter PHPUnit et le workflow CI, lire le rapport Schemathesis, reproduire un échec réel, puis ajouter le correctif dédié `fix(s05)` et son test.
+- Usage complémentaire : analyse des échecs CI Schemathesis ST101/ST202/ST302, alignement des bornes d'identifiants et de pagination sur PostgreSQL, acceptation des nombres entiers décimaux JSON, réponse `404` pour un capteur absent et réglage de l'inférence des liens stateful.
+- Partie concernée : contrat OpenAPI, DTO, repository, services, contrôleur, tests d'intégration et configuration Schemathesis.
+- Vérifications humaines réalisées : PHPUnit (52 tests, 199 assertions), lecture des rapports Schemathesis, reproduction de ST204, puis ajout de son correctif et test. Le nouveau rapport CI reste à valider après ces corrections.

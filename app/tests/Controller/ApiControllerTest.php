@@ -43,6 +43,8 @@ final class ApiControllerTest extends WebTestCase
     {
         $this->client->request('GET', '/v1/greenhouses?limit=101');
         self::assertProblem(400, $this->client);
+        $this->client->request('GET', '/v1/greenhouses?page=9223372036854775808');
+        self::assertProblem(400, $this->client);
 
         $this->client->jsonRequest('POST', '/v1/greenhouses', ['name' => 'Serre integration', 'unexpected' => true]);
         self::assertProblem(400, $this->client);
@@ -72,6 +74,8 @@ final class ApiControllerTest extends WebTestCase
         self::assertProblem(404, $this->client);
 
         $this->client->request('GET', '/v1/greenhouses/999999999');
+        self::assertProblem(404, $this->client);
+        $this->client->request('GET', '/v1/greenhouses/2147483648');
         self::assertProblem(404, $this->client);
 
         $this->client->request('DELETE', '/v1/greenhouses/'.$id);
@@ -150,7 +154,7 @@ final class ApiControllerTest extends WebTestCase
         self::assertSame(1, json_decode($this->client->getResponse()->getContent(), true)['accepted']);
 
         $this->client->jsonRequest('POST', $base, ['measurements' => [['sensorId' => 999999, 'value' => 1, 'measuredAt' => '2026-01-01T10:00:00Z']]]);
-        self::assertProblem(400, $this->client);
+        self::assertProblem(404, $this->client);
 
         $this->client->request('GET', $base.'/latest');
         self::assertResponseIsSuccessful();
@@ -192,6 +196,10 @@ final class ApiControllerTest extends WebTestCase
         self::assertProblem(400, $this->client);
         $this->client->jsonRequest('POST', $base, ['durationSeconds' => 60]);
         self::assertProblem(409, $this->client);
+        $this->client->request('POST', $base, [], [], ['CONTENT_TYPE' => 'application/json'], '{"durationSeconds":100.0}');
+        self::assertProblem(409, $this->client);
+        $this->client->request('POST', $base, [], [], ['CONTENT_TYPE' => 'application/json'], '{"durationSeconds":100.5}');
+        self::assertProblem(400, $this->client);
 
         $em = static::getContainer()->get(EntityManagerInterface::class);
         $managedGreenhouse = $em->find(Greenhouse::class, $greenhouse->getId());

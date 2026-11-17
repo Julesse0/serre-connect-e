@@ -197,6 +197,7 @@ paths:
         schema:
           type: integer
           minimum: 1
+          maximum: 2147483647
     get:
       operationId: getSensor
       summary: Consulter un capteur
@@ -733,6 +734,7 @@ paths:
         schema:
           type: integer
           minimum: 1
+          maximum: 2147483647
         example: 42
     get:
       operationId: getIrrigationCommand
@@ -809,6 +811,7 @@ components:
       schema:
         type: integer
         minimum: 1
+        maximum: 2147483647
       example: 1
     Page:
       name: page
@@ -818,6 +821,7 @@ components:
       schema:
         type: integer
         minimum: 1
+        maximum: 92233720368547759
         default: 1
     Limit:
       name: limit
@@ -1007,6 +1011,7 @@ components:
         page:
           type: integer
           minimum: 1
+          maximum: 92233720368547759
           description: Numéro de la page renvoyée.
         limit:
           type: integer
@@ -1039,6 +1044,7 @@ components:
         id:
           type: integer
           minimum: 1
+          maximum: 2147483647
           readOnly: true
           description: Identifiant de la serre.
         name:
@@ -1081,11 +1087,13 @@ components:
         id:
           type: integer
           minimum: 1
+          maximum: 2147483647
           readOnly: true
           description: Identifiant du capteur.
         greenhouseId:
           type: integer
           minimum: 1
+          maximum: 2147483647
           readOnly: true
           description: Serre à laquelle le capteur est rattaché.
         type:
@@ -1134,11 +1142,13 @@ components:
         id:
           type: integer
           minimum: 1
+          maximum: 2147483647
           readOnly: true
           description: Identifiant de l'actionneur.
         greenhouseId:
           type: integer
           minimum: 1
+          maximum: 2147483647
           readOnly: true
           description: Serre à laquelle l'actionneur est rattaché.
         hardwareId:
@@ -1182,6 +1192,7 @@ components:
         sensorId:
           type: integer
           minimum: 1
+          maximum: 2147483647
           description: Capteur émetteur, qui doit appartenir à la serre.
         value:
           type: number
@@ -1222,6 +1233,7 @@ components:
         sensorId:
           type: integer
           minimum: 1
+          maximum: 2147483647
           description: Capteur émetteur.
         type:
           $ref: '#/components/schemas/SensorType'
@@ -1300,6 +1312,7 @@ components:
         greenhouseId:
           type: integer
           minimum: 1
+          maximum: 2147483647
           readOnly: true
           description: Serre concernée.
         value:
@@ -1346,11 +1359,13 @@ components:
         id:
           type: integer
           minimum: 1
+          maximum: 2147483647
           readOnly: true
           description: Identifiant de la commande.
         actuatorId:
           type: integer
           minimum: 1
+          maximum: 2147483647
           description: Actionneur destinataire.
         status:
           $ref: '#/components/schemas/IrrigationStatus'

@@ -5,6 +5,7 @@ namespace App\EventSubscriber;
 use App\Exception\BatchTooLargeException;
 use App\Exception\InvalidBatchException;
 use App\Exception\NoActuatorException;
+use App\Exception\SensorNotFoundException;
 use App\Exception\TooManySensorsException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
@@ -44,6 +45,7 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface
             $exception instanceof \JsonException,
             $exception instanceof ExtraAttributesException,
             $exception instanceof BadRequestHttpException => 400,
+            $exception instanceof SensorNotFoundException => 404,
             $exception instanceof TooManySensorsException,
             $exception instanceof NoActuatorException,
             $exception instanceof \DomainException,

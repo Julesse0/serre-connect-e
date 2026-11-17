@@ -64,7 +64,7 @@ jobs:
           docker run --rm --network host \
             -v "$PWD:/specs" \
             ghcr.io/schemathesis/schemathesis:stable \
-            run /specs/openapi.yaml --url http://localhost:3000/v1 \
+            --config-file /specs/schemathesis.toml run /specs/openapi.yaml --url http://localhost:3000/v1 \
             --checks all -H "Authorization: Bearer $TOKEN"
       - name: Stop services
         if: always()
