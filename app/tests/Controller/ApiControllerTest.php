@@ -161,6 +161,10 @@ final class ApiControllerTest extends WebTestCase
         $this->client->request('POST', $base, [], [], ['CONTENT_TYPE' => 'application/json'], $integerFloatSensorId);
         self::assertResponseStatusCodeSame(201);
 
+        $fractionalSensorId = '{"measurements":[{"sensorId":1.5,"value":24.5,"measuredAt":"2026-01-01T10:02:00Z"}]}';
+        $this->client->request('POST', $base, [], [], ['CONTENT_TYPE' => 'application/json'], $fractionalSensorId);
+        self::assertProblem(400, $this->client);
+
         $this->client->jsonRequest('POST', $base, ['measurements' => [['sensorId' => 999999, 'value' => 1, 'measuredAt' => '2026-01-01T10:00:00Z']]]);
         self::assertProblem(404, $this->client);
 
