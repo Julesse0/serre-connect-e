@@ -3,9 +3,9 @@ name: OpenAPI
 on:
   push:
     branches: [main]
-    paths: [openapi.yaml, .spectral.yaml, .github/workflows/openapi.yml]
+    paths: [openapi.yaml, openapi-v2.yaml, .spectral.yaml, .github/workflows/openapi.yml]
   pull_request:
-    paths: [openapi.yaml, .spectral.yaml, .github/workflows/openapi.yml]
+    paths: [openapi.yaml, openapi-v2.yaml, .spectral.yaml, .github/workflows/openapi.yml]
 
 permissions:
   contents: read
@@ -15,11 +15,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Lint Spectral
-        run: npx --yes @stoplight/spectral-cli@6.15.0 lint openapi.yaml --fail-severity=hint
+        run: npx --yes @stoplight/spectral-cli@6.15.0 lint openapi.yaml openapi-v2.yaml --fail-severity=hint
+      - name: Vérifier les ruptures du contrat v2
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            base="origin/$GITHUB_BASE_REF"
+          else
+            base="${GITHUB_SHA}^"
+          fi
+          if git cat-file -e "$base:openapi-v2.yaml" 2>/dev/null; then
+            git show "$base:openapi-v2.yaml" > "$RUNNER_TEMP/openapi-v2-base.yaml"
+            docker run --rm \
+              -v "$PWD:/specs:ro" \
+              -v "$RUNNER_TEMP:/tmp:ro" \
+              -w /specs tufin/oasdiff \
+              breaking /tmp/openapi-v2-base.yaml /specs/openapi-v2.yaml --fail-on ERR
+          else
+            echo "Aucun contrat v2 sur la branche de base : première publication, comparaison ignorée."
+          fi
 
   docs:
     needs: lint

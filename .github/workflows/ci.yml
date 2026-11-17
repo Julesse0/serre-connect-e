@@ -31,7 +31,7 @@ jobs:
       - name: PHPUnit
         run: docker compose exec -T web ./vendor/bin/phpunit
       - name: Spectral OpenAPI lint
-        run: npx --yes @stoplight/spectral-cli@6.15.0 lint openapi.yaml --fail-severity=hint
+        run: npx --yes @stoplight/spectral-cli@6.15.0 lint openapi.yaml openapi-v2.yaml --fail-severity=hint
       - name: Stop services
         if: always()
         run: docker compose down -v

@@ -20,6 +20,8 @@ use App\Service\SensorService;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\PreconditionFailedHttpException;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -157,15 +159,33 @@ final class ApiController
     }
 
     #[Route('/greenhouses/{greenhouseId}/humidity-setpoint', methods: ['GET'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
-    public function getSetpoint(int $greenhouseId): JsonResponse
+    public function getSetpoint(int $greenhouseId, Request $request): JsonResponse
     {
-        return $this->json($this->setpoint($this->operations->currentSetpoint($greenhouseId)));
+        $setpoint = $this->operations->currentSetpoint($greenhouseId);
+        $response = $this->json($this->setpoint($setpoint));
+        $response->headers->set('ETag', $this->figerContratPivot($setpoint));
+        $response->isNotModified($request);
+        return $response;
     }
 
     #[Route('/greenhouses/{greenhouseId}/humidity-setpoint', methods: ['PUT'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
-    public function putSetpoint(int $greenhouseId, #[MapRequestPayload(acceptFormat: 'json', serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] HumiditySetpointPayload $payload): JsonResponse
+    public function putSetpoint(int $greenhouseId, Request $request, #[MapRequestPayload(acceptFormat: 'json', serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] HumiditySetpointPayload $payload): JsonResponse
     {
-        return $this->json($this->setpoint($this->operations->defineSetpoint($greenhouseId, (float) $payload->value)));
+        $current = $this->operations->latestSetpoint($greenhouseId);
+        if ($current !== null) {
+            $ifMatch = $request->headers->get('If-Match');
+            if ($ifMatch === null) {
+                throw new HttpException(Response::HTTP_PRECONDITION_REQUIRED, 'If-Match est obligatoire pour modifier une consigne existante.');
+            }
+            if (!$this->ifMatchContains($ifMatch, $this->figerContratPivot($current))) {
+                throw new PreconditionFailedHttpException('La consigne a été modifiée depuis sa dernière lecture.');
+            }
+        }
+
+        $updated = $this->operations->defineSetpoint($greenhouseId, (float) $payload->value);
+        $response = $this->json($this->setpoint($updated));
+        $response->headers->set('ETag', $this->figerContratPivot($updated));
+        return $response;
     }
 
     #[Route('/greenhouses/{greenhouseId}/irrigation-commands', methods: ['GET'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
@@ -216,6 +236,23 @@ final class ApiController
     private function setpoint(HumiditySetpoint $setpoint): array
     {
         return ['greenhouseId' => $setpoint->getGreenhouse()->getId(), 'value' => $setpoint->getValue(), 'createdAt' => $setpoint->getCreatedAt()->format('Y-m-d\\TH:i:s\\Z')];
+    }
+
+    private function figerContratPivot(HumiditySetpoint $setpoint): string
+    {
+        $id = $setpoint->getId() ?? throw new \LogicException('Une consigne doit être persistée avant de générer son ETag.');
+        return sprintf('"setpoint-%d"', $id);
+    }
+
+    private function ifMatchContains(string $ifMatch, string $etag): bool
+    {
+        foreach (explode(',', $ifMatch) as $candidate) {
+            $candidate = trim($candidate);
+            if ($candidate === '*' || $candidate === $etag) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function command(IrrigationCommand $command): array

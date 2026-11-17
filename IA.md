@@ -34,3 +34,9 @@ L’outil a été utilisé pour :
 - Vérifications humaines réalisées : PHPUnit (52 tests, 199 assertions), lecture des rapports Schemathesis, reproduction de ST204, puis ajout de son correctif et test. Le nouveau rapport CI reste à valider après ces corrections.
 - Correctifs issus du dernier rapport CI : l'historique retourne une page vide pour un intervalle vide ou inversé (ST202), le rejet 413 des lots trop volumineux est reconnu dans Schemathesis, et le contrôle stateful d'accessibilité immédiate est exclu car une serre fraîchement créée peut ne pas encore avoir de capteur. Test repository et test HTTP ajoutés pour l'intervalle vide.
 - Nouveau rapport CI : validation stricte des paramètres date-time vides/incomplets de l'historique (ST201) et prise en charge des `sensorId` JSON sous forme décimale entière (ST202), avec tests HTTP de régression.
+
+## Aide complémentaire utilisée pour la préparation S6
+- Outil : ChatGPT (OpenAI), via Copilot SDK dans VS Code.
+- Usage : adaptation du contrat OpenAPI v2 pour la consigne d'humidité, rédaction de l'ADR de versionnement, ajout des en-têtes de dépréciation v1, implémentation du contrôle ETag/If-Match et préparation des tests et workflows CI associés.
+- Partie concernée : `openapi-v2.yaml`, `openapi.yaml`, contrôleur et services Symfony, tests d'intégration, workflows GitHub Actions et documentation.
+- Vérification humaine : les tests PHPUnit, Spectral, oasdiff et le démarrage HTTP doivent être exécutés avant la remise finale.

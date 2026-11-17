@@ -1,0 +1,1472 @@
+openapi: 3.1.0
+info:
+  title: API Serre connectée
+  version: 2.0.0
+  summary: API REST de suivi des serres et de pilotage de l'arrosage.
+  description: |
+    API utilisée par l'application web, les capteurs et les actionneurs d'arrosage
+    d'un réseau de maraîchers.
+
+    ## Ce que permet l'API
+
+    - consulter les **dernières mesures** d'une serre (une par capteur) ;
+    - consulter un **historique agrégé** par heure ou par jour, paginé ;
+    - **ingérer des mesures par lots** (jusqu'à 5 000 mesures par requête) ;
+    - définir la **consigne d'humidité** d'une serre sous forme de valeur typée avec unité ;
+    - **déclencher un arrosage manuel** via l'actionneur de la serre.
+
+    ## Conventions
+
+    - Toutes les dates sont au format ISO 8601 / RFC 3339 en UTC (`2026-10-26T14:30:00Z`).
+    - Les listes sont **paginées** avec `page` (à partir de 1) et `limit` (100 maximum).
+    - L'historique ne renvoie **jamais de mesures brutes**, uniquement des agrégats
+      (moyenne, minimum, maximum, nombre de mesures par intervalle).
+    - Toutes les erreurs sont au format **Problem Details**
+      ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)), `Content-Type: application/problem+json`.
+    - Les chemins sont préfixés par la version majeure de l'API (`/v2`).
+
+    ## Authentification
+
+    Les endpoints exigent un jeton `Bearer` dans l'en-tête `Authorization`.
+    Les rôles et l'autorisation au niveau objet sont précisés lors de la séance sécurité.
+  contact:
+    name: Équipe Serre connectée
+    url: https://github.com/Julesse0/serre-connect-e
+  license:
+    name: Projet pédagogique Ynov Campus Aix
+    identifier: UNLICENSED
+
+servers:
+  - url: http://localhost:3000/v2
+    description: Base d'URI de la v2 (publication du contrat)
+  - url: http://127.0.0.1:4010
+    description: Serveur de mock Prism (npx @stoplight/prism-cli mock openapi-v2.yaml)
+
+tags:
+  - name: Serres
+    description: Les serres du réseau et leurs équipements.
+  - name: Capteurs
+    description: Capteurs de température et d'humidité installés dans une serre (20 au maximum par serre).
+  - name: Actionneurs
+    description: Actionneurs d'arrosage d'une serre.
+  - name: Mesures
+    description: Ingestion par lots, dernières mesures et historique agrégé.
+  - name: Consignes
+    description: Consigne d'humidité de sol d'une serre.
+  - name: Arrosage
+    description: Commandes d'arrosage envoyées à l'actionneur.
+
+security:
+  - bearerAuth: []
+
+paths:
+  /greenhouses:
+    get:
+      operationId: listGreenhouses
+      summary: Lister les serres
+      description: Renvoie les serres, triées par identifiant, de façon paginée.
+      tags: [Serres]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Page de serres.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GreenhousePage'
+              example:
+                items:
+                  - id: 1
+                    name: Serre tomates nord
+                page: 1
+                limit: 50
+                total: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createGreenhouse
+      summary: Créer une serre
+      description: Enregistre une nouvelle serre.
+      tags: [Serres]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GreenhouseCreate'
+            example:
+              name: Serre tomates nord
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '201':
+          description: Serre créée.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Greenhouse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /greenhouses/{greenhouseId}:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+    get:
+      operationId: getGreenhouse
+      summary: Consulter une serre
+      description: Renvoie une serre par son identifiant.
+      tags: [Serres]
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: La serre demandée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Greenhouse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateGreenhouse
+      summary: Modifier une serre
+      description: Remplace le nom de la serre. Opération ajoutée pour satisfaire le CRUD demandé au TP4.
+      tags: [Serres]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GreenhouseCreate'
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Serre modifiée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Greenhouse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteGreenhouse
+      summary: Supprimer une serre
+      description: Supprime la serre et les données qui lui sont rattachées. Opération ajoutée pour le CRUD du TP4.
+      tags: [Serres]
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '204':
+          description: Serre supprimée.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /greenhouses/{greenhouseId}/sensors/{sensorId}:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+      - name: sensorId
+        in: path
+        required: true
+        description: Identifiant du capteur.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+    get:
+      operationId: getSensor
+      summary: Consulter un capteur
+      description: Renvoie un capteur appartenant à la serre indiquée. Route ajoutée pour le CRUD du TP4.
+      tags: [Capteurs]
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Capteur demandé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sensor'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateSensor
+      summary: Modifier un capteur
+      description: Remplace le type et l'identifiant matériel du capteur. Opération ajoutée pour le CRUD du TP4.
+      tags: [Capteurs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SensorCreate'
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Capteur modifié.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sensor'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteSensor
+      summary: Supprimer un capteur
+      description: Supprime un capteur appartenant à la serre. Opération ajoutée pour le CRUD du TP4.
+      tags: [Capteurs]
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '204':
+          description: Capteur supprimé.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /greenhouses/{greenhouseId}/sensors:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+    get:
+      operationId: listSensors
+      summary: Lister les capteurs d'une serre
+      description: Renvoie les capteurs de la serre, triés par identifiant, de façon paginée.
+      tags: [Capteurs]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Page de capteurs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SensorPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: registerSensor
+      summary: Enregistrer un capteur
+      description: |
+        Rattache un capteur à la serre. Une serre accepte **20 capteurs au maximum** et
+        l'identifiant matériel (`hardwareId`) est unique sur l'ensemble du réseau.
+      tags: [Capteurs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SensorCreate'
+            example:
+              type: soil_humidity
+              hardwareId: sensor-soil-0001
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '201':
+          description: Capteur enregistré.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sensor'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Identifiant matériel déjà utilisé, ou limite de 20 capteurs par serre atteinte.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Probleme'
+              example:
+                type: https://serre-connectee.example/problems/too-many-sensors
+                title: Trop de capteurs
+                status: 409
+                detail: Une serre ne peut pas avoir plus de 20 capteurs.
+                instance: /v1/greenhouses/1/sensors
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /greenhouses/{greenhouseId}/actuators:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+    get:
+      operationId: listActuators
+      summary: Lister les actionneurs d'une serre
+      description: Renvoie les actionneurs d'arrosage de la serre, triés par identifiant, de façon paginée.
+      tags: [Actionneurs]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Page d'actionneurs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActuatorPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: registerActuator
+      summary: Enregistrer un actionneur
+      description: Rattache un actionneur d'arrosage à la serre. L'identifiant matériel est unique sur le réseau.
+      tags: [Actionneurs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActuatorCreate'
+            example:
+              hardwareId: valve-0001
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '201':
+          description: Actionneur enregistré.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Actuator'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /greenhouses/{greenhouseId}/measurements:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+    post:
+      operationId: ingestMeasurements
+      summary: Envoyer un lot de mesures
+      description: |
+        Ingère jusqu'à **5 000 mesures** en une seule requête. Le lot est **atomique** :
+        si une mesure est invalide (capteur inconnu ou d'une autre serre, valeur non finie),
+        aucune mesure n'est enregistrée.
+
+        Une passerelle qui regroupe 20 capteurs émettant toutes les 30 s envoie
+        ainsi 40 mesures par minute dans une seule requête.
+      tags: [Mesures]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeasurementBatch'
+            example:
+              measurements:
+                - sensorId: 12
+                  value: 21.4
+                  measuredAt: '2026-10-26T14:30:00Z'
+                - sensorId: 13
+                  value: 63.1
+                  measuredAt: '2026-10-26T14:30:00Z'
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '201':
+          description: Lot enregistré.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchResult'
+              example:
+                accepted: 2
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          description: Le lot dépasse 5 000 mesures.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Probleme'
+              example:
+                type: https://serre-connectee.example/problems/batch-too-large
+                title: Lot trop volumineux
+                status: 413
+                detail: Un lot ne peut pas dépasser 5000 mesures.
+                instance: /v1/greenhouses/1/measurements
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /greenhouses/{greenhouseId}/measurements/latest:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+    get:
+      operationId: getLatestMeasurements
+      summary: Dernières mesures d'une serre
+      description: |
+        Renvoie, pour chaque capteur de la serre ayant déjà émis, sa mesure la plus récente.
+        La réponse contient donc au plus 20 éléments et n'est pas paginée.
+      tags: [Mesures]
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Dernière mesure de chaque capteur.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LatestMeasurements'
+              example:
+                items:
+                  - sensorId: 12
+                    type: air_temperature
+                    value: 21.4
+                    measuredAt: '2026-10-26T14:30:00Z'
+                  - sensorId: 13
+                    type: soil_humidity
+                    value: 63.1
+                    measuredAt: '2026-10-26T14:30:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /greenhouses/{greenhouseId}/measurements/history:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+    get:
+      operationId: getMeasurementHistory
+      summary: Historique agrégé des mesures
+      description: |
+        Renvoie des **agrégats** (moyenne, minimum, maximum, nombre de mesures) regroupés par
+        heure ou par jour et par type de capteur, triés par intervalle puis par type.
+        Les mesures brutes ne sont jamais renvoyées. La période `from` (incluse) → `to` (exclue)
+        produit une liste vide si `from` est égal ou postérieur à `to`.
+      tags: [Mesures]
+      parameters:
+        - name: granularity
+          in: query
+          required: true
+          description: Taille de l'intervalle d'agrégation.
+          schema:
+            $ref: '#/components/schemas/Granularity'
+        - name: from
+          in: query
+          required: true
+          description: Début de la période (inclus).
+          schema:
+            type: string
+            format: date-time
+          example: '2026-10-25T00:00:00Z'
+        - name: to
+          in: query
+          required: true
+          description: Fin de la période (exclue).
+          schema:
+            type: string
+            format: date-time
+          example: '2026-10-26T00:00:00Z'
+        - name: type
+          in: query
+          required: false
+          description: Ne conserver que les capteurs de ce type.
+          schema:
+            $ref: '#/components/schemas/SensorType'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Page d'agrégats.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryPage'
+              example:
+                items:
+                  - bucket: '2026-10-25T00:00:00Z'
+                    type: air_temperature
+                    avg: 20.8
+                    min: 18.2
+                    max: 23.5
+                    count: 120
+                page: 1
+                limit: 50
+                total: 24
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /greenhouses/{greenhouseId}/humidity-setpoint:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+    get:
+      operationId: getHumiditySetpoint
+      summary: Consigne d'humidité courante
+      description: Renvoie la dernière consigne d'humidité définie pour la serre.
+      tags: [Consignes]
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Consigne courante.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HumiditySetpoint'
+        '304':
+          description: La consigne n'a pas changé depuis la dernière lecture.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: defineHumiditySetpoint
+      summary: Définir la consigne d'humidité
+      description: |
+        Définit la consigne d'humidité de la serre, entre 0 et 100 %. Chaque appel enregistre
+        une nouvelle consigne qui devient la consigne courante ; les précédentes sont conservées.
+        La création initiale est possible sans If-Match ; une mise à jour d'une consigne existante
+        exige l'ETag courant.
+      tags: [Consignes]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HumiditySetpointInput'
+            example:
+              value:
+                amount: 65
+                unit: percent
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Consigne enregistrée.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HumiditySetpoint'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /greenhouses/{greenhouseId}/irrigation-commands:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+    get:
+      operationId: listIrrigationCommands
+      summary: Lister les commandes d'arrosage
+      description: |
+        Renvoie les commandes d'arrosage de la serre, de la plus ancienne à la plus récente,
+        de façon paginée. L'actionneur récupère ses ordres avec `status=pending`.
+      tags: [Arrosage]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Ne conserver que les commandes dans cet état.
+          schema:
+            $ref: '#/components/schemas/IrrigationStatus'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Page de commandes d'arrosage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IrrigationCommandPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: requestIrrigation
+      summary: Déclencher un arrosage manuel
+      description: |
+        Crée une commande d'arrosage à l'état `pending` pour l'actionneur de la serre.
+        La durée est comprise entre 1 et 3 600 secondes.
+      tags: [Arrosage]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IrrigationRequest'
+            example:
+              durationSeconds: 300
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '201':
+          description: Commande créée, en attente de prise en charge par l'actionneur.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IrrigationCommand'
+              example:
+                id: 42
+                actuatorId: 3
+                status: pending
+                durationSeconds: 300
+                requestedAt: '2026-10-26T14:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: La serre n'a pas d'actionneur d'arrosage.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Probleme'
+              example:
+                type: https://serre-connectee.example/problems/no-actuator
+                title: Aucun actionneur
+                status: 409
+                detail: Cette serre n'a pas d'actionneur d'arrosage.
+                instance: /v1/greenhouses/1/irrigation-commands
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /greenhouses/{greenhouseId}/irrigation-commands/{commandId}:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+      - name: commandId
+        in: path
+        required: true
+        description: Identifiant de la commande d'arrosage.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        example: 42
+    get:
+      operationId: getIrrigationCommand
+      summary: Consulter une commande d'arrosage
+      description: Renvoie une commande d'arrosage de la serre et son état.
+      tags: [Arrosage]
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: La commande demandée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IrrigationCommand'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateIrrigationCommandStatus
+      summary: Mettre à jour l'état d'une commande d'arrosage
+      description: |
+        Permet à l'actionneur de rendre compte de l'avancement de la commande
+        (`running`, `done` ou `failed`). Redemander l'état courant est sans effet.
+        Une transition interdite (par exemple depuis `done`) est refusée.
+      tags: [Arrosage]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IrrigationCommandUpdate'
+            example:
+              status: running
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Commande mise à jour.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IrrigationCommand'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Jeton d'accès transmis dans l'en-tête `Authorization`.
+
+  parameters:
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: Renvoie 304 si l'ETag courant figure dans cette liste.
+      schema:
+        type: string
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: ETag fort attendu pour modifier une consigne existante ; une valeur périmée entraîne 412.
+      schema:
+        type: string
+    GreenhouseId:
+      name: greenhouseId
+      in: path
+      required: true
+      description: Identifiant de la serre.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+      example: 1
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Numéro de la page, à partir de 1.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 92233720368547759
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Nombre maximum d'éléments par page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+
+  headers:
+    Location:
+      description: URL de la ressource créée.
+      schema:
+        type: string
+        format: uri-reference
+        examples:
+          - /v1/greenhouses/1
+    ETag:
+      description: Identifiant fort de la version de la consigne.
+      schema:
+        type: string
+        examples:
+          - '"setpoint-42"'
+
+  responses:
+    Probleme:
+      description: Erreur inattendue, au format Problem Details (RFC 9457).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://serre-connectee.example/problems/internal-error
+            title: Erreur interne
+            status: 500
+            detail: Une erreur inattendue est survenue.
+            instance: /v1/greenhouses
+    BadRequest:
+      description: Requête mal formée ou paramètre invalide.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://serre-connectee.example/problems/bad-request
+            title: Requête invalide
+            status: 400
+            detail: Le paramètre « limit » doit être compris entre 1 et 100.
+            instance: /v1/greenhouses
+    Unauthorized:
+      description: Jeton absent, invalide ou expiré.
+      headers:
+        WWW-Authenticate:
+          description: Schéma d'authentification attendu.
+          schema:
+            type: string
+            examples:
+              - Bearer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://serre-connectee.example/problems/unauthorized
+            title: Non authentifié
+            status: 401
+            detail: Un jeton Bearer valide est requis.
+            instance: /v1/greenhouses
+    Forbidden:
+      description: Authentifié, mais non autorisé sur cette ressource.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://serre-connectee.example/problems/forbidden
+            title: Accès refusé
+            status: 403
+            detail: Vous n'avez pas accès à cette serre.
+            instance: /v1/greenhouses/1
+    NotFound:
+      description: Ressource introuvable.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://serre-connectee.example/problems/not-found
+            title: Ressource introuvable
+            status: 404
+            detail: La serre 999 n'existe pas.
+            instance: /v1/greenhouses/999
+    Conflict:
+      description: Conflit avec l'état actuel de la ressource (par exemple un identifiant matériel déjà utilisé).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://serre-connectee.example/problems/conflict
+            title: Conflit
+            status: 409
+            detail: Cet identifiant matériel est déjà utilisé.
+            instance: /v1/greenhouses/1/actuators
+    PreconditionFailed:
+      description: L'ETag envoyé ne correspond plus à la version courante.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://serre-connectee.example/problems/request
+            title: Precondition Failed
+            status: 412
+            detail: La consigne a été modifiée depuis sa dernière lecture.
+            instance: /v1/greenhouses/1/humidity-setpoint
+    PreconditionRequired:
+      description: L'en-tête If-Match est requis pour modifier une consigne existante.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://serre-connectee.example/problems/request
+            title: Precondition Required
+            status: 428
+            detail: If-Match est obligatoire pour modifier une consigne existante.
+            instance: /v1/greenhouses/1/humidity-setpoint
+    ValidationFailed:
+      description: Le corps est bien formé mais certaines valeurs sont invalides.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://serre-connectee.example/problems/validation-failed
+            title: Validation échouée
+            status: 422
+            detail: Une ou plusieurs valeurs sont invalides.
+            instance: /v1/greenhouses/1/humidity-setpoint
+            errors:
+              - pointer: /value
+                detail: La consigne d'humidité doit être comprise entre 0 et 100.
+
+  schemas:
+    Probleme:
+      type: object
+      additionalProperties: false
+      description: Détail d'erreur au format RFC 9457.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri
+          description: URI identifiant le type de problème.
+        title:
+          type: string
+          description: Résumé court et stable du problème.
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: Code HTTP de la réponse.
+        detail:
+          type: string
+          description: Explication propre à cette occurrence.
+        instance:
+          type: string
+          format: uri-reference
+          description: Chemin de la requête ayant provoqué l'erreur.
+        errors:
+          type: array
+          description: Erreurs de validation champ par champ (extension).
+          items:
+            type: object
+            additionalProperties: false
+            required: [pointer, detail]
+            properties:
+              pointer:
+                type: string
+                description: Pointeur JSON vers le champ fautif.
+                examples:
+                  - /measurements/3/value
+              detail:
+                type: string
+                description: Description de l'erreur.
+
+    SensorType:
+      type: string
+      description: Grandeur mesurée par un capteur.
+      enum: [air_temperature, air_humidity, soil_humidity]
+      examples:
+        - soil_humidity
+
+    Granularity:
+      type: string
+      description: Intervalle d'agrégation de l'historique.
+      enum: [hour, day]
+      examples:
+        - hour
+
+    IrrigationStatus:
+      type: string
+      description: État d'une commande d'arrosage.
+      enum: [pending, running, done, failed]
+      examples:
+        - pending
+
+    PageMeta:
+      type: object
+      description: Métadonnées de pagination.
+      required: [page, limit, total]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          maximum: 92233720368547759
+          description: Numéro de la page renvoyée.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Taille de page appliquée.
+        total:
+          type: integer
+          minimum: 0
+          description: Nombre total d'éléments sur l'ensemble des pages.
+        links:
+          type: object
+          description: Liens de navigation relatifs à la requête courante.
+          properties:
+            self:
+              type: string
+              description: URL de la page courante.
+            previous:
+              type: string
+              description: URL de la page précédente, absente sur la première page.
+            next:
+              type: string
+              description: URL de la page suivante, absente sur la dernière page.
+
+    Greenhouse:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          readOnly: true
+          description: Identifiant de la serre.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Nom de la serre.
+      examples:
+        - id: 1
+          name: Serre tomates nord
+
+    GreenhouseCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Nom de la serre.
+
+    GreenhousePage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Greenhouse'
+      unevaluatedProperties: false
+
+    Sensor:
+      type: object
+      additionalProperties: false
+      required: [id, greenhouseId, type, hardwareId]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          readOnly: true
+          description: Identifiant du capteur.
+        greenhouseId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          readOnly: true
+          description: Serre à laquelle le capteur est rattaché.
+        type:
+          $ref: '#/components/schemas/SensorType'
+        hardwareId:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Identifiant matériel, unique sur le réseau.
+      examples:
+        - id: 13
+          greenhouseId: 1
+          type: soil_humidity
+          hardwareId: sensor-soil-0001
+
+    SensorCreate:
+      type: object
+      additionalProperties: false
+      required: [type, hardwareId]
+      properties:
+        type:
+          $ref: '#/components/schemas/SensorType'
+        hardwareId:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Identifiant matériel, unique sur le réseau.
+
+    SensorPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Sensor'
+      unevaluatedProperties: false
+
+    Actuator:
+      type: object
+      additionalProperties: false
+      required: [id, greenhouseId, hardwareId]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          readOnly: true
+          description: Identifiant de l'actionneur.
+        greenhouseId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          readOnly: true
+          description: Serre à laquelle l'actionneur est rattaché.
+        hardwareId:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Identifiant matériel, unique sur le réseau.
+      examples:
+        - id: 3
+          greenhouseId: 1
+          hardwareId: valve-0001
+
+    ActuatorCreate:
+      type: object
+      additionalProperties: false
+      required: [hardwareId]
+      properties:
+        hardwareId:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Identifiant matériel, unique sur le réseau.
+
+    ActuatorPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Actuator'
+      unevaluatedProperties: false
+
+    MeasurementInput:
+      type: object
+      additionalProperties: false
+      required: [sensorId, value, measuredAt]
+      properties:
+        sensorId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: Capteur émetteur, qui doit appartenir à la serre.
+        value:
+          type: number
+          description: Valeur mesurée (°C pour la température, % pour l'humidité).
+        measuredAt:
+          type: string
+          format: date-time
+          description: Instant de la mesure, horodaté par le capteur.
+
+    MeasurementBatch:
+      type: object
+      additionalProperties: false
+      required: [measurements]
+      properties:
+        measurements:
+          type: array
+          minItems: 1
+          maxItems: 5000
+          description: Mesures à enregistrer.
+          items:
+            $ref: '#/components/schemas/MeasurementInput'
+
+    BatchResult:
+      type: object
+      additionalProperties: false
+      required: [accepted]
+      properties:
+        accepted:
+          type: integer
+          minimum: 0
+          description: Nombre de mesures enregistrées.
+
+    LatestMeasurement:
+      type: object
+      additionalProperties: false
+      required: [sensorId, type, value, measuredAt]
+      properties:
+        sensorId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: Capteur émetteur.
+        type:
+          $ref: '#/components/schemas/SensorType'
+        value:
+          type: number
+          description: Dernière valeur mesurée.
+        measuredAt:
+          type: string
+          format: date-time
+          description: Instant de la mesure.
+
+    LatestMeasurements:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/LatestMeasurement'
+
+    AggregatedPoint:
+      type: object
+      additionalProperties: false
+      required: [bucket, type, avg, min, max, count]
+      properties:
+        bucket:
+          type: string
+          format: date-time
+          description: Début de l'intervalle d'agrégation (heure ou jour, en UTC).
+        type:
+          $ref: '#/components/schemas/SensorType'
+        avg:
+          type: number
+          description: Moyenne des mesures de l'intervalle.
+        min:
+          type: number
+          description: Plus petite mesure de l'intervalle.
+        max:
+          type: number
+          description: Plus grande mesure de l'intervalle.
+        count:
+          type: integer
+          minimum: 1
+          description: Nombre de mesures agrégées.
+
+    HistoryPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/AggregatedPoint'
+      unevaluatedProperties: false
+
+    HumiditySetpointInput:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value:
+          $ref: '#/components/schemas/HumidityTarget'
+
+    HumiditySetpoint:
+      type: object
+      additionalProperties: false
+      required: [greenhouseId, value, createdAt]
+      properties:
+        greenhouseId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          readOnly: true
+          description: Serre concernée.
+        value:
+          $ref: '#/components/schemas/HumidityTarget'
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          description: Instant de définition de la consigne.
+      examples:
+        - greenhouseId: 1
+          value:
+            amount: 65
+            unit: percent
+          createdAt: '2026-10-26T14:30:00Z'
+
+    HumidityTarget:
+      type: object
+      additionalProperties: false
+      required: [amount, unit]
+      description: Valeur cible d'humidité accompagnée de son unité explicite.
+      properties:
+        amount:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Valeur numérique de l'humidité cible.
+        unit:
+          type: string
+          const: percent
+          description: Unité de l'humidité relative.
+
+    IrrigationRequest:
+      type: object
+      additionalProperties: false
+      required: [durationSeconds]
+      properties:
+        durationSeconds:
+          type: integer
+          minimum: 1
+          maximum: 3600
+          description: Durée de l'arrosage, en secondes.
+
+    IrrigationCommandUpdate:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [running, done, failed]
+          description: Nouvel état de la commande.
+
+    IrrigationCommand:
+      type: object
+      additionalProperties: false
+      required: [id, actuatorId, status, durationSeconds, requestedAt]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          readOnly: true
+          description: Identifiant de la commande.
+        actuatorId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: Actionneur destinataire.
+        status:
+          $ref: '#/components/schemas/IrrigationStatus'
+        durationSeconds:
+          type: integer
+          minimum: 1
+          maximum: 3600
+          description: Durée de l'arrosage, en secondes.
+        requestedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          description: Instant de la demande.
+
+    IrrigationCommandPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/IrrigationCommand'
+      unevaluatedProperties: false

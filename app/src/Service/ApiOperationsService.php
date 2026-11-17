@@ -115,11 +115,16 @@ final class ApiOperationsService
 
     public function currentSetpoint(int $greenhouseId): \App\Entity\HumiditySetpoint
     {
-        $setpoint = $this->setpoints->current($this->greenhouses->get($greenhouseId));
+        $setpoint = $this->latestSetpoint($greenhouseId);
         if ($setpoint === null) {
             throw new NotFoundHttpException('Aucune consigne définie.');
         }
         return $setpoint;
+    }
+
+    public function latestSetpoint(int $greenhouseId): ?\App\Entity\HumiditySetpoint
+    {
+        return $this->setpoints->current($this->greenhouses->get($greenhouseId));
     }
 
     public function defineSetpoint(int $greenhouseId, float $value): \App\Entity\HumiditySetpoint

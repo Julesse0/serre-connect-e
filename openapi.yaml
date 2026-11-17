@@ -63,6 +63,7 @@ paths:
   /greenhouses:
     get:
       operationId: listGreenhouses
+      deprecated: true
       summary: Lister les serres
       description: Renvoie les serres, triées par identifiant, de façon paginée.
       tags: [Serres]
@@ -91,6 +92,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
     post:
       operationId: createGreenhouse
+      deprecated: true
       summary: Créer une serre
       description: Enregistre une nouvelle serre.
       tags: [Serres]
@@ -128,6 +130,7 @@ paths:
       - $ref: '#/components/parameters/GreenhouseId'
     get:
       operationId: getGreenhouse
+      deprecated: true
       summary: Consulter une serre
       description: Renvoie une serre par son identifiant.
       tags: [Serres]
@@ -148,6 +151,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     put:
       operationId: updateGreenhouse
+      deprecated: true
       summary: Modifier une serre
       description: Remplace le nom de la serre. Opération ajoutée pour satisfaire le CRUD demandé au TP4.
       tags: [Serres]
@@ -174,6 +178,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     delete:
       operationId: deleteGreenhouse
+      deprecated: true
       summary: Supprimer une serre
       description: Supprime la serre et les données qui lui sont rattachées. Opération ajoutée pour le CRUD du TP4.
       tags: [Serres]
@@ -200,6 +205,7 @@ paths:
           maximum: 2147483647
     get:
       operationId: getSensor
+      deprecated: true
       summary: Consulter un capteur
       description: Renvoie un capteur appartenant à la serre indiquée. Route ajoutée pour le CRUD du TP4.
       tags: [Capteurs]
@@ -218,6 +224,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     put:
       operationId: updateSensor
+      deprecated: true
       summary: Modifier un capteur
       description: Remplace le type et l'identifiant matériel du capteur. Opération ajoutée pour le CRUD du TP4.
       tags: [Capteurs]
@@ -244,6 +251,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     delete:
       operationId: deleteSensor
+      deprecated: true
       summary: Supprimer un capteur
       description: Supprime un capteur appartenant à la serre. Opération ajoutée pour le CRUD du TP4.
       tags: [Capteurs]
@@ -262,6 +270,7 @@ paths:
       - $ref: '#/components/parameters/GreenhouseId'
     get:
       operationId: listSensors
+      deprecated: true
       summary: Lister les capteurs d'une serre
       description: Renvoie les capteurs de la serre, triés par identifiant, de façon paginée.
       tags: [Capteurs]
@@ -287,6 +296,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     post:
       operationId: registerSensor
+      deprecated: true
       summary: Enregistrer un capteur
       description: |
         Rattache un capteur à la serre. Une serre accepte **20 capteurs au maximum** et
@@ -341,6 +351,7 @@ paths:
       - $ref: '#/components/parameters/GreenhouseId'
     get:
       operationId: listActuators
+      deprecated: true
       summary: Lister les actionneurs d'une serre
       description: Renvoie les actionneurs d'arrosage de la serre, triés par identifiant, de façon paginée.
       tags: [Actionneurs]
@@ -366,6 +377,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     post:
       operationId: registerActuator
+      deprecated: true
       summary: Enregistrer un actionneur
       description: Rattache un actionneur d'arrosage à la serre. L'identifiant matériel est unique sur le réseau.
       tags: [Actionneurs]
@@ -407,6 +419,7 @@ paths:
       - $ref: '#/components/parameters/GreenhouseId'
     post:
       operationId: ingestMeasurements
+      deprecated: true
       summary: Envoyer un lot de mesures
       description: |
         Ingère jusqu'à **5 000 mesures** en une seule requête. Le lot est **atomique** :
@@ -469,6 +482,7 @@ paths:
       - $ref: '#/components/parameters/GreenhouseId'
     get:
       operationId: getLatestMeasurements
+      deprecated: true
       summary: Dernières mesures d'une serre
       description: |
         Renvoie, pour chaque capteur de la serre ayant déjà émis, sa mesure la plus récente.
@@ -505,6 +519,7 @@ paths:
       - $ref: '#/components/parameters/GreenhouseId'
     get:
       operationId: getMeasurementHistory
+      deprecated: true
       summary: Historique agrégé des mesures
       description: |
         Renvoie des **agrégats** (moyenne, minimum, maximum, nombre de mesures) regroupés par
@@ -579,18 +594,29 @@ paths:
       - $ref: '#/components/parameters/GreenhouseId'
     get:
       operationId: getHumiditySetpoint
+      deprecated: true
       summary: Consigne d'humidité courante
       description: Renvoie la dernière consigne d'humidité définie pour la serre.
       tags: [Consignes]
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         default:
           $ref: '#/components/responses/Probleme'
         '200':
           description: Consigne courante.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HumiditySetpoint'
+        '304':
+          description: La consigne n'a pas changé depuis la dernière lecture.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -599,11 +625,16 @@ paths:
           $ref: '#/components/responses/NotFound'
     put:
       operationId: defineHumiditySetpoint
+      deprecated: true
       summary: Définir la consigne d'humidité
       description: |
         Définit la consigne d'humidité de la serre, entre 0 et 100 %. Chaque appel enregistre
         une nouvelle consigne qui devient la consigne courante ; les précédentes sont conservées.
+        La création initiale est possible sans If-Match ; une mise à jour d'une consigne existante
+        exige l'ETag courant.
       tags: [Consignes]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
         content:
@@ -617,10 +648,17 @@ paths:
           $ref: '#/components/responses/Probleme'
         '200':
           description: Consigne enregistrée.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HumiditySetpoint'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -637,6 +675,7 @@ paths:
       - $ref: '#/components/parameters/GreenhouseId'
     get:
       operationId: listIrrigationCommands
+      deprecated: true
       summary: Lister les commandes d'arrosage
       description: |
         Renvoie les commandes d'arrosage de la serre, de la plus ancienne à la plus récente,
@@ -670,6 +709,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     post:
       operationId: requestIrrigation
+      deprecated: true
       summary: Déclencher un arrosage manuel
       description: |
         Crée une commande d'arrosage à l'état `pending` pour l'actionneur de la serre.
@@ -738,6 +778,7 @@ paths:
         example: 42
     get:
       operationId: getIrrigationCommand
+      deprecated: true
       summary: Consulter une commande d'arrosage
       description: Renvoie une commande d'arrosage de la serre et son état.
       tags: [Arrosage]
@@ -758,6 +799,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     patch:
       operationId: updateIrrigationCommandStatus
+      deprecated: true
       summary: Mettre à jour l'état d'une commande d'arrosage
       description: |
         Permet à l'actionneur de rendre compte de l'avancement de la commande
@@ -803,6 +845,20 @@ components:
       description: Jeton d'accès transmis dans l'en-tête `Authorization`.
 
   parameters:
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: Renvoie 304 si l'ETag courant figure dans cette liste.
+      schema:
+        type: string
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: ETag fort attendu pour modifier une consigne existante ; une valeur périmée entraîne 412.
+      schema:
+        type: string
     GreenhouseId:
       name: greenhouseId
       in: path
@@ -842,6 +898,12 @@ components:
         format: uri-reference
         examples:
           - /v1/greenhouses/1
+    ETag:
+      description: Identifiant fort de la version de la consigne.
+      schema:
+        type: string
+        examples:
+          - '"setpoint-42"'
 
   responses:
     Probleme:
@@ -923,6 +985,30 @@ components:
             status: 409
             detail: Cet identifiant matériel est déjà utilisé.
             instance: /v1/greenhouses/1/actuators
+    PreconditionFailed:
+      description: L'ETag envoyé ne correspond plus à la version courante.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://serre-connectee.example/problems/request
+            title: Precondition Failed
+            status: 412
+            detail: La consigne a été modifiée depuis sa dernière lecture.
+            instance: /v1/greenhouses/1/humidity-setpoint
+    PreconditionRequired:
+      description: L'en-tête If-Match est requis pour modifier une consigne existante.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Probleme'
+          example:
+            type: https://serre-connectee.example/problems/request
+            title: Precondition Required
+            status: 428
+            detail: If-Match est obligatoire pour modifier une consigne existante.
+            instance: /v1/greenhouses/1/humidity-setpoint
     ValidationFailed:
       description: Le corps est bien formé mais certaines valeurs sont invalides.
       content:

@@ -11,6 +11,7 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
+use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -22,7 +23,24 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface
 {
     public static function getSubscribedEvents(): array
     {
-        return [KernelEvents::EXCEPTION => ['onException', 20]];
+        return [
+            KernelEvents::EXCEPTION => ['onException', 20],
+            KernelEvents::RESPONSE => ['onResponse', -10],
+        ];
+    }
+
+    public function onResponse(ResponseEvent $event): void
+    {
+        $request = $event->getRequest();
+        if (!str_starts_with($request->getPathInfo(), '/v1/')) {
+            return;
+        }
+
+        $successor = preg_replace('#^/v1(?=/|$)#', '/v2', $request->getPathInfo());
+        $response = $event->getResponse();
+        $response->headers->set('Deprecation', '@1794873600');
+        $response->headers->set('Sunset', 'Wed, 17 Nov 2027 00:00:00 GMT');
+        $response->headers->set('Link', sprintf('<%s>; rel="successor-version"', $successor));
     }
 
     public function onException(ExceptionEvent $event): void
@@ -71,6 +89,7 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface
         $titles = [
             400 => 'Bad Request', 401 => 'Unauthorized', 403 => 'Forbidden',
             404 => 'Not Found', 405 => 'Method Not Allowed', 409 => 'Conflict',
+            412 => 'Precondition Failed', 428 => 'Precondition Required',
             413 => 'Content Too Large', 415 => 'Unsupported Media Type',
             422 => 'Unprocessable Content', 429 => 'Too Many Requests',
             500 => 'Internal Server Error', 503 => 'Service Unavailable',

@@ -31,6 +31,16 @@ final class ApiControllerTest extends WebTestCase
         self::assertSame(['status' => 'ok'], json_decode($this->client->getResponse()->getContent(), true));
     }
 
+    public function testV1ResponsesAnnounceDeprecationAndSuccessor(): void
+    {
+        $this->client->request('GET', '/v1/greenhouses');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame('@1794873600', $this->client->getResponse()->headers->get('Deprecation'));
+        self::assertSame('Wed, 17 Nov 2027 00:00:00 GMT', $this->client->getResponse()->headers->get('Sunset'));
+        self::assertSame('</v2/greenhouses>; rel="successor-version"', $this->client->getResponse()->headers->get('Link'));
+    }
+
     public function testMethodNotAllowedIncludesAllowHeader(): void
     {
         $this->client->request('QUERY', '/v1/greenhouses');
@@ -200,8 +210,32 @@ final class ApiControllerTest extends WebTestCase
         $this->client->request('GET', $base);
         self::assertResponseStatusCodeSame(200);
         self::assertEquals(65.0, json_decode($this->client->getResponse()->getContent(), true)['value']);
+        $etagA = $this->client->getResponse()->headers->get('ETag');
+        self::assertNotEmpty($etagA);
 
-        $this->client->jsonRequest('PUT', $base, ['value' => 101]);
+        $this->client->request('GET', $base);
+        $etagB = $this->client->getResponse()->headers->get('ETag');
+        self::assertSame($etagA, $etagB);
+
+        $this->client->request('GET', $base, [], [], ['HTTP_IF_NONE_MATCH' => $etagA]);
+        self::assertResponseStatusCodeSame(304);
+        self::assertSame('', $this->client->getResponse()->getContent());
+        self::assertSame($etagA, $this->client->getResponse()->headers->get('ETag'));
+
+        $this->client->jsonRequest('PUT', $base, ['value' => 70], ['HTTP_IF_MATCH' => $etagA]);
+        self::assertResponseIsSuccessful();
+        self::assertEquals(70.0, json_decode($this->client->getResponse()->getContent(), true)['value']);
+        $etagAfterA = $this->client->getResponse()->headers->get('ETag');
+        self::assertNotSame($etagA, $etagAfterA);
+
+        $this->client->jsonRequest('PUT', $base, ['value' => 80], ['HTTP_IF_MATCH' => $etagB]);
+        self::assertProblem(412, $this->client);
+        $this->client->request('GET', $base);
+        self::assertEquals(70.0, json_decode($this->client->getResponse()->getContent(), true)['value']);
+
+        $this->client->jsonRequest('PUT', $base, ['value' => 80]);
+        self::assertProblem(428, $this->client);
+        $this->client->jsonRequest('PUT', $base, ['value' => 101], ['HTTP_IF_MATCH' => $etagAfterA]);
         self::assertProblem(400, $this->client);
     }
 
