@@ -110,9 +110,9 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface
             $body['errors'] = $errors;
         }
 
-        $event->setResponse(new JsonResponse($body, $status, [
-            'Content-Type' => 'application/problem+json',
-        ]));
+        $headers = $exception instanceof HttpExceptionInterface ? $exception->getHeaders() : [];
+        $headers['Content-Type'] = 'application/problem+json';
+        $event->setResponse(new JsonResponse($body, $status, $headers));
     }
 
 
