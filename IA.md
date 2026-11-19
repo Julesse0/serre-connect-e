@@ -37,6 +37,6 @@ L’outil a été utilisé pour :
 
 ## Aide complémentaire utilisée pour la préparation S6
 - Outil : ChatGPT (OpenAI), via Copilot SDK dans VS Code.
-- Usage : adaptation du contrat OpenAPI v2 pour la consigne d'humidité, rédaction de l'ADR de versionnement, ajout des en-têtes de dépréciation v1, implémentation du contrôle ETag/If-Match et préparation des tests et workflows CI associés.
-- Partie concernée : `openapi-v2.yaml`, `openapi.yaml`, contrôleur et services Symfony, tests d'intégration, workflows GitHub Actions et documentation.
+- Usage : adaptation du contrat OpenAPI v2 pour la consigne d'humidité, rédaction de l'ADR de versionnement, ajout des en-têtes de dépréciation v1, implémentation du contrôle ETag/If-Match, diagnostic de l'échec Schemathesis ST202 lié aux préconditions et réglage des statuts 412/428 attendus pour cette opération.
+- Partie concernée : `openapi-v2.yaml`, `openapi.yaml`, contrôleur et services Symfony, tests d'intégration, workflows GitHub Actions, `schemathesis.toml` et documentation.
 - Vérification humaine : les tests PHPUnit, Spectral, oasdiff et le démarrage HTTP doivent être exécutés avant la remise finale.

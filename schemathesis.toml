@@ -7,3 +7,9 @@ algorithms = ["location-headers"]
 # créée ne rend donc pas cette route enfant immédiatement accessible.
 [checks]
 negative_data_rejection.expected-statuses = [400, 401, 403, 404, 405, 406, 409, 413, 415, 422, 428, 429, "5XX"]
+
+# The request body can be schema-valid while its If-Match precondition is stale
+# or missing for an existing setpoint; those are intentional 412/428 responses.
+[[operations]]
+include-name = "PUT /greenhouses/{greenhouseId}/humidity-setpoint"
+checks.positive_data_acceptance.expected-statuses = ["2XX", "3XX", "401", "403", "404", "409", "412", "428", "429", "5XX"]
