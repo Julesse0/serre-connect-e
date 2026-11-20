@@ -55,3 +55,74 @@ La cible a répondu sur `localhost`; les routes ci-dessous ont été relevées d
 ## Limites
 
 Les chemins ci-dessus ont été interrogés uniquement sur `localhost`; les méthodes et rôles non exercés sont indiqués comme hypothèses. La page `/api-docs` présente le contrat B2B mais ne couvre pas l'ensemble de l'API. Compléter l'inventaire avec le trafic de navigation et les autres chemins visibles dans les documents exposés. Ne pas déduire qu'un endpoint est absent parce qu'il n'apparaît pas dans une documentation incomplète. Les réponses HTTP 500 obtenues sur certains chemins devinés ne sont pas comptées comme endpoints confirmés.
+
+## Preuves de concept (S8)
+
+Cadre légal : cible lancée en local (`docker run --rm -p 127.0.0.1:3001:3000 bkimminich/juice-shop:latest`, même digest qu'au §Cible), aucun test ni scan externe. Méthode : deux comptes jetables créés par le script lui-même (A et B), jamais les comptes listés au tableau « Comptes de test ». Scripts rejouables dans [`../preuves/`](../preuves/README.md). Échelle de criticité identique à `docs/threat-model.md` (impact × probabilité, 1 à 3 chacun).
+
+### Fiche BOLA-01 — panier d'un autre client lisible et modifiable
+
+| Champ | Valeur |
+|---|---|
+| Endpoint | `GET /rest/basket/:id` et `DELETE /api/BasketItems/:id` |
+| Catégorie | **API1 Broken Object Level Authorization** |
+| Impact | 3 — contenu du panier (articles, quantités) d'un compte arbitraire, lisible et supprimable |
+| Facilité | 3 — un seul en-tête `Authorization` avec son propre jeton valide, aucun autre prérequis ; l'identifiant de panier est un entier séquentiel prévisible |
+| Criticité | **9** |
+
+**Étapes de reproduction** (voir [`preuves/bola-panier.sh`](../preuves/bola-panier.sh), rejoué plusieurs fois, 100 % reproductible) :
+1. Créer et connecter deux comptes A et B (`POST /api/Users/` puis `POST /rest/user/login`) ; lire l'identifiant de panier (`bid`) de chacun dans son propre jeton.
+2. A ajoute un article à son panier (`POST /api/BasketItems/`, `BasketId` = `bid` de A).
+3. **Avec le jeton de B**, lire le panier de A : `GET /rest/basket/<bid de A>`.
+4. **Avec le jeton de B**, supprimer l'article de A : `DELETE /api/BasketItems/<id de l'article>`.
+
+**Preuve (requête + réponse)**, extraite d'une exécution réelle du script :
+
+```
+GET /rest/basket/14  (Authorization: Bearer <jeton de B, bid=15>)
+→ HTTP/1.1 200 OK
+{"status":"success","data":{"id":14,"UserId":34, …,
+  "Products":[{"id":1,"name":"Apple Juice (1000ml)", …,
+    "BasketItem":{"BasketId":14,"id":11,"quantity":2, …}}]}}
+
+DELETE /api/BasketItems/11  (Authorization: Bearer <jeton de B>)
+→ HTTP/1.1 200 OK
+{"status":"success","data":{}}
+
+# Relecture par A : son panier est désormais vide.
+GET /rest/basket/14  (Authorization: Bearer <jeton de A>)
+→ {"status":"success","data":{"id":14, … ,"Products":[]}}
+```
+
+Un essai additionnel d'**ajout** d'article dans le panier de A avec le jeton de B a réussi une fois (`400` « out of stock », donc passé le contrôle d'appartenance) puis a échoué de façon répétée (`401 Invalid BasketId`) sur des essais suivants : ce vecteur en écriture par ajout n'est pas fiable à 100 % et n'est donc **pas** retenu comme preuve, contrairement à la lecture et à la suppression, reproduites systématiquement.
+
+**Correctif recommandé** : sur *chaque* opération de panier (`GET`, `POST`, `DELETE` de `/rest/basket/*` et `/api/BasketItems/*`), vérifier côté serveur que le panier appartient à l'utilisateur authentifié (`basket.UserId === req.user.data.id`, ou comparer le `bid` du jeton à celui demandé) et répondre `403`/`404` sinon — jamais faire confiance à un identifiant fourni par le client. C'est exactement le modèle déjà appliqué dans notre propre API (`GreenhouseService::get()`, voir `docs/design.md` §4).
+
+### Fiche BFLA-01 — liste de tous les comptes accessible sans rôle
+
+| Champ | Valeur |
+|---|---|
+| Endpoint | `GET /api/Users/` |
+| Catégorie | **API5 Broken Function Level Authorization** (et API3, exposition de propriétés : rôle, e-mail, image de profil de tous les comptes) |
+| Impact | 3 — expose l'intégralité des comptes (36 lors du test), dont plusieurs `role: admin`, `accounting` et `deluxe`, avec leurs adresses e-mail |
+| Facilité | 3 — un simple `GET` sans paramètre, avec le jeton d'un compte client ordinaire tout juste créé |
+| Criticité | **9** |
+
+**Étapes de reproduction** (voir [`preuves/bfla-liste-utilisateurs.sh`](../preuves/bfla-liste-utilisateurs.sh)) :
+1. Créer un compte client ordinaire et se connecter (rôle attendu : `customer`).
+2. Avec son jeton, appeler `GET /api/Users/`.
+
+**Preuve (requête + réponse)**, extraite d'une exécution réelle du script :
+
+```
+GET /api/Users/  (Authorization: Bearer <jeton d'un compte "customer" tout juste créé>)
+→ HTTP/1.1 200 OK
+{"status":"success","data":[
+  {"id":1,"role":"admin","email":"admin@juice-sh.op", …},
+  {"id":5,"role":"deluxe","email":"ciso@juice-sh.op", …},
+  {"id":15,"role":"accounting","email":"accountant@juice-sh.op", …},
+  … 36 comptes au total …
+]}
+```
+
+**Correctif recommandé** : exiger un rôle `admin` (ou un scope dédié) avant de renvoyer la liste complète des comptes ; à défaut, appliquer le principe de minimisation (API3) en ne renvoyant jamais `role` ni `email` à un compte sans privilège. Plus largement, toute route `/api/*` auto-générée doit être explicitement passée en revue et fermée par défaut (*deny by default*), pas seulement protégée par « authentifié = autorisé ».
