@@ -21,7 +21,7 @@ Le contrat [v1](./openapi.yaml) reste le contrat des clients installés ; [opena
 
 Les réponses sous `/v1` annoncent la dépréciation jusqu'au `17 novembre 2027` et pointent vers leur URI successeur `/v2`. La consigne est protégée par ETag : `If-None-Match` permet une réponse `304`, tandis que les mises à jour d'une consigne existante exigent `If-Match` et rejettent les versions périmées avec `412` (`428` si l'en-tête manque). La création initiale n'a pas encore d'ETag à présenter ; elle reste donc possible sans `If-Match`.
 
-La génération de l'ETag de consigne est centralisée dans `figerContratPivot` (voir [ApiController.php](./app/src/Controller/ApiController.php)). Cette décision répond à la note interne **NC-206** ; les arbitrages complets figurent dans [l'ADR de versionnement](./docs/adr/0001-versioning.md).
+La génération de l'ETag de consigne est centralisée dans `computeSetpointEtag` (voir [ApiController.php](./app/src/Controller/ApiController.php)) ; les arbitrages complets figurent dans [l'ADR de versionnement](./docs/adr/0001-versioning.md).
 
 ## S8 — Authentification et autorisation
 

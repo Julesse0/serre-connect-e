@@ -200,7 +200,7 @@ final class ApiController
         $user = $this->requireRole($user, self::ROLE_EXPLOITANT, self::ROLE_ACTIONNEUR);
         $setpoint = $this->operations->currentSetpoint($greenhouseId, $user->getUserIdentifier());
         $response = $this->json($this->setpoint($setpoint));
-        $response->headers->set('ETag', $this->figerContratPivot($setpoint));
+        $response->headers->set('ETag', $this->computeSetpointEtag($setpoint));
         $response->isNotModified($request);
         return $response;
     }
@@ -217,14 +217,14 @@ final class ApiController
             if ($ifMatch === null) {
                 throw new HttpException(Response::HTTP_PRECONDITION_REQUIRED, 'If-Match est obligatoire pour modifier une consigne existante.');
             }
-            if (!$this->ifMatchContains($ifMatch, $this->figerContratPivot($current))) {
+            if (!$this->ifMatchContains($ifMatch, $this->computeSetpointEtag($current))) {
                 throw new PreconditionFailedHttpException('La consigne a été modifiée depuis sa dernière lecture.');
             }
         }
 
         $updated = $this->operations->defineSetpoint($greenhouseId, $ownerId, (float) $payload->value);
         $response = $this->json($this->setpoint($updated));
-        $response->headers->set('ETag', $this->figerContratPivot($updated));
+        $response->headers->set('ETag', $this->computeSetpointEtag($updated));
         return $response;
     }
 
@@ -296,7 +296,7 @@ final class ApiController
         return ['greenhouseId' => $setpoint->getGreenhouse()->getId(), 'value' => $setpoint->getValue(), 'createdAt' => $setpoint->getCreatedAt()->format('Y-m-d\\TH:i:s\\Z')];
     }
 
-    private function figerContratPivot(HumiditySetpoint $setpoint): string
+    private function computeSetpointEtag(HumiditySetpoint $setpoint): string
     {
         $id = $setpoint->getId() ?? throw new \LogicException('Une consigne doit être persistée avant de générer son ETag.');
         return sprintf('"setpoint-%d"', $id);
