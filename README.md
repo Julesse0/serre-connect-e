@@ -23,6 +23,12 @@ Les réponses sous `/v1` annoncent la dépréciation jusqu'au `17 novembre 2027`
 
 La génération de l'ETag de consigne est centralisée dans `figerContratPivot` (voir [ApiController.php](./app/src/Controller/ApiController.php)). Cette décision répond à la note interne **NC-206** ; les arbitrages complets figurent dans [l'ADR de versionnement](./docs/adr/0001-versioning.md).
 
+## S7 — Threat model et audit
+
+Le [threat model](./docs/threat-model.md) cartographie les flux de l'API (application web, capteurs, actionneur, exploitant, base PostgreSQL, journal, services tiers) en Mermaid, avec cinq frontières de confiance et des flux numérotés `F1` à `F12`. Il recense 16 menaces STRIDE rattachées au Top 10 OWASP API 2023, dont trois prioritaires à corriger en S9 : l'accès à la serre d'un autre maraîcher (API1), l'appel de fonctions d'administration par un capteur (API5) et la saturation de l'ingestion par lots liée à la contrainte des 20 capteurs à une mesure toutes les 30 secondes (API4).
+
+Le [rapport d'audit](./docs/rapport-audit.md) du binôme décrit le périmètre de la cible OWASP Juice Shop, lancée uniquement sur `localhost`, et l'inventaire de ses endpoints avec les risques plausibles à vérifier en S8.
+
 ## Périmètre visé
 
 1. Consulter les dernières mesures disponibles pour une serre.

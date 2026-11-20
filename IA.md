@@ -40,3 +40,9 @@ L’outil a été utilisé pour :
 - Usage : adaptation du contrat OpenAPI v2 pour la consigne d'humidité, rédaction de l'ADR de versionnement, ajout des en-têtes de dépréciation v1, implémentation du contrôle ETag/If-Match, diagnostic de l'échec Schemathesis ST202 lié aux préconditions et réglage des statuts 412/428 attendus pour cette opération.
 - Partie concernée : `openapi-v2.yaml`, `openapi.yaml`, contrôleur et services Symfony, tests d'intégration, workflows GitHub Actions, `schemathesis.toml` et documentation.
 - Vérification humaine : les tests PHPUnit, Spectral, oasdiff et le démarrage HTTP doivent être exécutés avant la remise finale.
+
+## Aide complémentaire utilisée pour la préparation S7
+- Outil : Claude (Anthropic), modèle Claude Opus 5.5.
+- Usage : lecture du code de l'API (authentification JWT, `security.yaml`, contrôleur, services, DTO, `docker-compose.yml`) pour proposer le diagramme de flux Mermaid, le tableau des menaces STRIDE rattachées au Top 10 OWASP API 2023 et le choix des trois menaces prioritaires ; préparation du rapport d'audit OWASP Juice Shop (périmètre, commandes de création des comptes de test, inventaire des endpoints à partir de la documentation publique et du trafic attendu, sans lecture du code source de la cible).
+- Partie concernée : `docs/threat-model.md`, `docs/rapport-audit.md`, section S7 du `README.md` et cette déclaration.
+- Vérification humaine : relecture et ajustement des notes d'impact et de probabilité en groupe ; lancement de Juice Shop sur `localhost`, relevé du tag exact et du port, création des deux comptes de test et confirmation de chaque endpoint de l'inventaire dans le trafic réel avant la remise.
