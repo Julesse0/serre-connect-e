@@ -121,6 +121,29 @@ Les trois lignes en gras sont celles qui portent le cœur du sujet :
 
 Remarques reçues sur notre design et suite donnée : *à compléter après l'échange.*
 
+## 4. Autorisation : rôles et contrôle d'accès (S8)
+
+Les trois rôles métier de la table des endpoints (§2) sont portés par le jeton JWT (revendication `roles`) :
+
+| Rôle métier | Rôle dans le jeton | Qui | Actions permises |
+|---|---|---|---|
+| maraîcher | `ROLE_EXPLOITANT` | l'application web du propriétaire d'une serre | CRUD des serres, capteurs, actionneurs ; consigne ; déclencher et consulter l'arrosage |
+| passerelle | `ROLE_PASSERELLE` | le boîtier IoT qui relaie les capteurs d'une serre | `POST` des mesures (ingestion), uniquement |
+| actionneur | `ROLE_ACTIONNEUR` | la vanne d'arrosage de la serre | lire les commandes (`GET`, dont `status=pending`), rendre compte d'un état (`PATCH`) |
+
+Un jeton peut porter plusieurs rôles (un même maraîcher peut aussi exploiter la passerelle de test, par exemple), mais chaque opération n'en exige qu'un sous-ensemble précis — voir la colonne « Rôle autorisé » du §2 et `ApiController` (le docblock de tête de la classe reprend cette matrice).
+
+### Deux contrôles indépendants
+
+- **Niveau fonction (BFLA, API5)** : avant toute autre chose, chaque route vérifie que l'identité porte l'un des rôles exigés. Une identité authentifiée mais du mauvais rôle (ex. la passerelle qui tente de lister les serres) reçoit **403**, que la ressource visée existe ou non.
+- **Niveau objet (BOLA, API1)** : chaque serre appartient à un maraîcher (`ownerId`, la revendication `sub` de son jeton). Toute route qui reçoit un `{greenhouseId}` — directement ou via une sous-ressource — vérifie cette appartenance et répond **404** sur la serre d'un autre, pour ne pas révéler qu'elle existe. Les listes (`GET /greenhouses`) sont filtrées par propriétaire : un maraîcher ne voit jamais les serres d'un autre, quel que soit le filtre envoyé.
+
+Les jetons des appareils (passerelle, actionneur) portent le `sub` du maraîcher auquel ils sont rattachés : le contrôle d'objet ci-dessus s'applique donc à eux aussi, à l'identique — un appareil provisionné pour la serre d'un exploitant ne peut pas agir sur celle d'un autre. C'est une simplification délibérée pour ce sprint (voir `docs/adr/0002-authentification-devices.md` pour l'alternative — une clé par device — envisagée pour la suite).
+
+### Vérification du jeton
+
+JWT signé RS256, vérifié avec `web-token/jwt-library` (`App\Security\JwtVerifier`) : signature contre une JWKS, puis `exp`, `iss` et `aud`. L'algorithme est imposé côté serveur (jamais lu dans le jeton, `none` n'est jamais accepté). Toute exception de vérification devient un `401` ; un rôle absent devient un `403` ; un objet d'un autre devient un `404`. Les trois cas sont couverts par `app/tests/Security/AuthenticationAuthorizationTest.php`.
+
 ## Pour aller plus loin : hypermédia
 
 Dans la représentation d'une commande d'arrosage `pending`, on renverrait par exemple :

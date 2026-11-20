@@ -1,18 +1,24 @@
 <?php
 
-// Usage: JWT_SECRET='secret-configure-dans-app/.env.local' php scripts/generate-dev-jwt.php
-$secret = getenv('JWT_SECRET');
-if (!is_string($secret) || $secret === '') {
-    fwrite(STDERR, "Erreur : définis la variable d'environnement JWT_SECRET.\n");
+// Usage : php scripts/generate-dev-jwt.php [--sub=...] [--roles=ROLE_A,ROLE_B] [--ttl=3600]
+//
+// Émet un jeton de test signé par la clé de développement éphémère de CETTE instance de l'API
+// (voir App\Security\DevJwks) : exécuter ce script dans le même conteneur que celui qui sert
+// les requêtes (ex. `docker compose exec web php scripts/generate-dev-jwt.php`), afin que la
+// clé privée utilisée pour signer corresponde à la JWKS que l'API utilise pour vérifier.
+// Ce script ne fait qu'appeler `bin/console app:dev-jwt:print --raw`, qui seul sait construire
+// un jeton conforme (RS256, iss, aud) : on ne code pas la signature à la main ici.
+
+$args = array_slice($argv, 1);
+$binConsole = __DIR__ . '/../app/bin/console';
+if (!is_file($binConsole)) {
+    $binConsole = __DIR__ . '/../bin/console';
+}
+
+$command = array_merge(['php', $binConsole, 'app:dev-jwt:print', '--raw'], $args);
+$process = proc_open($command, [1 => STDOUT, 2 => STDERR], $pipes);
+if ($process === false) {
+    fwrite(STDERR, "Erreur : impossible de lancer bin/console.\n");
     exit(1);
 }
-$base64url = static fn (string $value): string => rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
-$header = $base64url(json_encode(['alg' => 'HS256', 'typ' => 'JWT'], JSON_THROW_ON_ERROR));
-$payload = $base64url(json_encode([
-    'sub' => 'tp4-local-test',
-    'roles' => ['ROLE_API'],
-    'iat' => time(),
-    'exp' => time() + 3600,
-], JSON_THROW_ON_ERROR));
-$signature = $base64url(hash_hmac('sha256', $header . '.' . $payload, $secret, true));
-echo $header . '.' . $payload . '.' . $signature . PHP_EOL;
+exit(proc_close($process));

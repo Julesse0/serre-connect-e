@@ -17,10 +17,14 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Serializer\Exception\ExtraAttributesException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Security\Core\Exception\AuthenticationException;
 
 final class ApiExceptionSubscriber implements EventSubscriberInterface
 {
+    public function __construct(private readonly TokenStorageInterface $tokenStorage) {}
+
     public static function getSubscribedEvents(): array
     {
         return [
@@ -51,10 +55,23 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface
         }
 
         $exception = $event->getThrowable();
-        if ($exception instanceof AccessDeniedException) {
+
+        if ($exception instanceof AccessDeniedException && !$this->tokenStorage->getToken()?->getUser()) {
+            // `RequestEvent::setResponse()` arrête la propagation de l'événement (voir sa source) : si on
+            // répondait nous-mêmes ici, le firewall n'aurait plus jamais l'occasion d'invoquer son propre
+            // entry_point. Pour une identité absente (access_control a refusé un visiteur anonyme), on laisse
+            // donc faire : c'est JwtAuthenticator::start() qui répond 401. On ne construit notre propre 403
+            // que lorsqu'une identité EST authentifiée mais n'a pas le rôle exigé (BFLA, API5, cas ci-dessous).
             return;
         }
+
         $status = match (true) {
+            // BFLA (API5) : identité connue, mais aucun des rôles exigés par la fonction appelée.
+            // AuthenticationException (jeton absent/invalide) est normalement déjà traduite en 401 par
+            // JwtAuthenticator avant d'atteindre le contrôleur ; traitée ici aussi, par défense en profondeur,
+            // pour ne jamais retomber sur un 500 si elle survenait ailleurs dans la pile.
+            $exception instanceof AccessDeniedException => 403,
+            $exception instanceof AuthenticationException => 401,
             $exception instanceof BatchTooLargeException,
             $this->isBatchTooLargeValidation($exception) => 413,
             $exception instanceof ValidationFailedException => 400,
@@ -97,7 +114,8 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface
         $title = $titles[$status] ?? ($status >= 500 ? 'Server Error' : 'Request Error');
         $type = match ($status) {
             400, 422 => 'https://serre-connectee.example/problems/validation',
-            401, 403 => 'https://serre-connectee.example/problems/authentication',
+            401 => 'https://serre-connectee.example/problems/unauthorized',
+            403 => 'https://serre-connectee.example/problems/forbidden',
             404 => 'https://serre-connectee.example/problems/not-found',
             409 => 'https://serre-connectee.example/problems/conflict',
             413 => 'https://serre-connectee.example/problems/batch-too-large',

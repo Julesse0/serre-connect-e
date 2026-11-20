@@ -12,7 +12,7 @@ final class IrrigationCommandTransitionTest extends TestCase
 {
     public function testValidTransitionsAreAccepted(): void
     {
-        $command = new IrrigationCommand(new Actuator(new Greenhouse('Serre test'), 'valve-test'), 30);
+        $command = new IrrigationCommand(new Actuator(new Greenhouse('test-owner', 'Serre test'), 'valve-test'), 30);
         $command->transitionTo(IrrigationStatus::Running);
         self::assertSame(IrrigationStatus::Running, $command->getStatus());
         $command->transitionTo(IrrigationStatus::Done);
@@ -21,7 +21,7 @@ final class IrrigationCommandTransitionTest extends TestCase
 
     public function testTerminalStateCannotBeChanged(): void
     {
-        $command = new IrrigationCommand(new Actuator(new Greenhouse('Serre test'), 'valve-test'), 30);
+        $command = new IrrigationCommand(new Actuator(new Greenhouse('test-owner', 'Serre test'), 'valve-test'), 30);
         $command->transitionTo(IrrigationStatus::Running);
         $command->transitionTo(IrrigationStatus::Failed);
         $this->expectException(\DomainException::class);
@@ -30,7 +30,7 @@ final class IrrigationCommandTransitionTest extends TestCase
 
     public function testSameStateIsIdempotent(): void
     {
-        $command = new IrrigationCommand(new Actuator(new Greenhouse('Serre test'), 'valve-test'), 30);
+        $command = new IrrigationCommand(new Actuator(new Greenhouse('test-owner', 'Serre test'), 'valve-test'), 30);
         $command->transitionTo(IrrigationStatus::Pending);
         self::assertSame(IrrigationStatus::Pending, $command->getStatus());
     }

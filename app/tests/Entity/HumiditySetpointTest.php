@@ -12,7 +12,7 @@ class HumiditySetpointTest extends TestCase
     #[DataProvider('validValues')]
     public function testAcceptsValidValue(float $value): void
     {
-        $setpoint = new HumiditySetpoint(new Greenhouse('Serre'), $value);
+        $setpoint = new HumiditySetpoint(new Greenhouse('test-owner', 'Serre'), $value);
 
         $this->assertSame($value, $setpoint->getValue());
     }
@@ -29,7 +29,7 @@ class HumiditySetpointTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
 
-        new HumiditySetpoint(new Greenhouse('Serre'), $value);
+        new HumiditySetpoint(new Greenhouse('test-owner', 'Serre'), $value);
     }
 
     public static function invalidValues(): iterable

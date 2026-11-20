@@ -40,14 +40,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
       - name: Prepare local environment
         run: |
           cp app/.env.example app/.env
           cp app/.env.example app/.env.local
-          sed -i 's/^JWT_SECRET=.*/JWT_SECRET=ci-contract-secret/' app/.env.local
       - name: Start API and database
         run: docker compose up -d --build
       - name: Install dependencies
@@ -57,10 +53,8 @@ jobs:
       - name: Wait for API
         run: curl --retry 10 --retry-connrefused --retry-delay 2 --fail http://localhost:3000/health/live
       - name: Run Schemathesis
-        env:
-          JWT_SECRET: ci-contract-secret
         run: |
-          TOKEN="$(php scripts/generate-dev-jwt.php)"
+          TOKEN="$(docker compose exec -T web php bin/console app:dev-jwt:print --raw)"
           docker run --rm --network host \
             -v "$PWD:/specs" \
             ghcr.io/schemathesis/schemathesis:stable \

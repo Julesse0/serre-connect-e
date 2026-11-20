@@ -7,12 +7,17 @@ use App\Entity\Greenhouse;
 use App\Entity\Measurement;
 use App\Entity\Sensor;
 use App\Enum\SensorType;
+use App\Tests\Security\JwtTestTokens;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\AbstractBrowser;
 
 final class ApiControllerTest extends WebTestCase
 {
+    use JwtTestTokens;
+
+    private const OWNER = 'integration-test';
+
     private AbstractBrowser $client;
     private EntityManagerInterface $em;
 
@@ -281,7 +286,7 @@ final class ApiControllerTest extends WebTestCase
 
     private function greenhouse(): Greenhouse
     {
-        $greenhouse = new Greenhouse('Serre intégration');
+        $greenhouse = new Greenhouse(self::OWNER, 'Serre intégration');
         $this->em->persist($greenhouse);
         $this->em->flush();
         return $greenhouse;
@@ -295,16 +300,6 @@ final class ApiControllerTest extends WebTestCase
         $this->em->persist($sensor);
         $this->em->flush();
         return [$greenhouse, $sensor];
-    }
-
-    private function token(): string
-    {
-        $secret = $_SERVER['JWT_SECRET'] ?? $_ENV['JWT_SECRET'] ?? '';
-        $encode = static fn (string $value): string => rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
-        $header = $encode(json_encode(['alg' => 'HS256', 'typ' => 'JWT'], JSON_THROW_ON_ERROR));
-        $payload = $encode(json_encode(['sub' => 'integration-test', 'roles' => ['ROLE_API'], 'exp' => time() + 3600], JSON_THROW_ON_ERROR));
-        $signature = $encode(hash_hmac('sha256', $header.'.'.$payload, $secret, true));
-        return $header.'.'.$payload.'.'.$signature;
     }
 
     private static function assertProblem(int $status, AbstractBrowser $client): void

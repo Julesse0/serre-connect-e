@@ -29,40 +29,42 @@ final class ApiOperationsService
         private readonly IrrigationCommandRepository $commands,
     ) {}
 
-    public function listGreenhouses(mixed $rawPage, mixed $rawLimit): array
+    /** Un maraîcher ne voit que ses propres serres, quel que soit le filtre envoyé (BOLA, API1). */
+    public function listGreenhouses(string $ownerId, mixed $rawPage, mixed $rawLimit): array
     {
         [$page, $limit] = $this->pagination($rawPage, $rawLimit);
         $repo = $this->em->getRepository(Greenhouse::class);
-        return $this->pageData($repo->findBy([], ['id' => 'ASC'], $limit, ($page - 1) * $limit), $page, $limit, $repo->count([]));
+        $criteria = ['ownerId' => $ownerId];
+        return $this->pageData($repo->findBy($criteria, ['id' => 'ASC'], $limit, ($page - 1) * $limit), $page, $limit, $repo->count($criteria));
     }
 
-    public function listSensors(int $greenhouseId, mixed $rawPage, mixed $rawLimit): array
+    public function listSensors(int $greenhouseId, string $ownerId, mixed $rawPage, mixed $rawLimit): array
     {
-        $greenhouse = $this->greenhouses->get($greenhouseId);
+        $greenhouse = $this->greenhouses->get($greenhouseId, $ownerId);
         [$page, $limit] = $this->pagination($rawPage, $rawLimit);
         $repo = $this->em->getRepository(\App\Entity\Sensor::class);
         $criteria = ['greenhouse' => $greenhouse];
         return $this->pageData($repo->findBy($criteria, ['id' => 'ASC'], $limit, ($page - 1) * $limit), $page, $limit, $repo->count($criteria));
     }
 
-    public function listActuators(int $greenhouseId, mixed $rawPage, mixed $rawLimit): array
+    public function listActuators(int $greenhouseId, string $ownerId, mixed $rawPage, mixed $rawLimit): array
     {
-        $greenhouse = $this->greenhouses->get($greenhouseId);
+        $greenhouse = $this->greenhouses->get($greenhouseId, $ownerId);
         [$page, $limit] = $this->pagination($rawPage, $rawLimit);
         $repo = $this->em->getRepository(Actuator::class);
         $criteria = ['greenhouse' => $greenhouse];
         return $this->pageData($repo->findBy($criteria, ['id' => 'ASC'], $limit, ($page - 1) * $limit), $page, $limit, $repo->count($criteria));
     }
 
-    public function createActuator(int $greenhouseId, string $hardwareId): Actuator
+    public function createActuator(int $greenhouseId, string $ownerId, string $hardwareId): Actuator
     {
-        $actuator = new Actuator($this->greenhouses->get($greenhouseId), trim($hardwareId));
+        $actuator = new Actuator($this->greenhouses->get($greenhouseId, $ownerId), trim($hardwareId));
         $this->em->persist($actuator);
         $this->em->flush();
         return $actuator;
     }
 
-    public function ingestMeasurements(int $greenhouseId, MeasurementBatchPayload $payload): int
+    public function ingestMeasurements(int $greenhouseId, string $ownerId, MeasurementBatchPayload $payload): int
     {
         $inputs = [];
         foreach ($payload->measurements ?? [] as $index => $measurement) {
@@ -77,15 +79,15 @@ final class ApiOperationsService
             }
             $inputs[] = new MeasurementInput((int) $measurement['sensorId'], $value, $date);
         }
-        return $this->measurements->insertBatch($this->greenhouses->get($greenhouseId), $inputs);
+        return $this->measurements->insertBatch($this->greenhouses->get($greenhouseId, $ownerId), $inputs);
     }
 
-    public function latestMeasurements(int $greenhouseId): array
+    public function latestMeasurements(int $greenhouseId, string $ownerId): array
     {
-        return $this->measurements->latestBySensor($this->greenhouses->get($greenhouseId));
+        return $this->measurements->latestBySensor($this->greenhouses->get($greenhouseId, $ownerId));
     }
 
-    public function measurementHistory(int $greenhouseId, array $query): HistoryPage
+    public function measurementHistory(int $greenhouseId, string $ownerId, array $query): HistoryPage
     {
         try {
             $granularity = Granularity::from((string) ($query['granularity'] ?? ''));
@@ -96,7 +98,7 @@ final class ApiOperationsService
             throw new \InvalidArgumentException('granularity, from, to et type doivent être valides.');
         }
         [$page, $limit] = $this->pagination($query['page'] ?? 1, $query['limit'] ?? 50);
-        return $this->measurements->history($this->greenhouses->get($greenhouseId), $granularity, $from, $to, $type, $page, $limit);
+        return $this->measurements->history($this->greenhouses->get($greenhouseId, $ownerId), $granularity, $from, $to, $type, $page, $limit);
     }
 
     private static function parseDateTime(mixed $value): \DateTimeImmutable
@@ -113,28 +115,28 @@ final class ApiOperationsService
         return $date;
     }
 
-    public function currentSetpoint(int $greenhouseId): \App\Entity\HumiditySetpoint
+    public function currentSetpoint(int $greenhouseId, string $ownerId): \App\Entity\HumiditySetpoint
     {
-        $setpoint = $this->latestSetpoint($greenhouseId);
+        $setpoint = $this->latestSetpoint($greenhouseId, $ownerId);
         if ($setpoint === null) {
             throw new NotFoundHttpException('Aucune consigne définie.');
         }
         return $setpoint;
     }
 
-    public function latestSetpoint(int $greenhouseId): ?\App\Entity\HumiditySetpoint
+    public function latestSetpoint(int $greenhouseId, string $ownerId): ?\App\Entity\HumiditySetpoint
     {
-        return $this->setpoints->current($this->greenhouses->get($greenhouseId));
+        return $this->setpoints->current($this->greenhouses->get($greenhouseId, $ownerId));
     }
 
-    public function defineSetpoint(int $greenhouseId, float $value): \App\Entity\HumiditySetpoint
+    public function defineSetpoint(int $greenhouseId, string $ownerId, float $value): \App\Entity\HumiditySetpoint
     {
-        return $this->setpoints->define($this->greenhouses->get($greenhouseId), $value);
+        return $this->setpoints->define($this->greenhouses->get($greenhouseId, $ownerId), $value);
     }
 
-    public function listCommands(int $greenhouseId, mixed $rawStatus, mixed $rawPage, mixed $rawLimit): array
+    public function listCommands(int $greenhouseId, string $ownerId, mixed $rawStatus, mixed $rawPage, mixed $rawLimit): array
     {
-        $greenhouse = $this->greenhouses->get($greenhouseId);
+        $greenhouse = $this->greenhouses->get($greenhouseId, $ownerId);
         [$page, $limit] = $this->pagination($rawPage, $rawLimit);
         $status = null;
         if ($rawStatus !== null) {
@@ -147,24 +149,24 @@ final class ApiOperationsService
         return $this->pageData($items, $page, $limit, $total);
     }
 
-    public function requestIrrigation(int $greenhouseId, int $durationSeconds): IrrigationCommand
+    public function requestIrrigation(int $greenhouseId, string $ownerId, int $durationSeconds): IrrigationCommand
     {
-        return $this->commands->request($this->greenhouses->get($greenhouseId), $durationSeconds);
+        return $this->commands->request($this->greenhouses->get($greenhouseId, $ownerId), $durationSeconds);
     }
 
-    public function command(int $greenhouseId, int $commandId): IrrigationCommand
+    public function command(int $greenhouseId, string $ownerId, int $commandId): IrrigationCommand
     {
-        $command = $this->commands->findForGreenhouse($this->greenhouses->get($greenhouseId), $commandId);
+        $command = $this->commands->findForGreenhouse($this->greenhouses->get($greenhouseId, $ownerId), $commandId);
         if ($command === null) {
             throw new NotFoundHttpException('Commande introuvable dans cette serre.');
         }
         return $command;
     }
 
-    public function updateCommand(int $greenhouseId, int $commandId, string $status): IrrigationCommand
+    public function updateCommand(int $greenhouseId, string $ownerId, int $commandId, string $status): IrrigationCommand
     {
         $next = IrrigationStatus::from($status);
-        $command = $this->command($greenhouseId, $commandId);
+        $command = $this->command($greenhouseId, $ownerId, $commandId);
         $command->transitionTo($next);
         $this->em->flush();
         return $command;

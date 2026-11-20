@@ -32,7 +32,7 @@ flowchart LR
 
   Operator -->|F1 HTTPS, JWT Bearer| App
   App -->|F2 HTTPS, JWT Bearer| API
-  IoT -->|F3 HTTPS, jeton d'appareil à définir (S8)| API
+  IoT -->|F3 HTTPS, jeton Bearer JWT, identité rattachée au maraîcher propriétaire (S8, voir ADR 0002)| API
   API -->|F4 PostgreSQL/TLS interne, compte de service| DB
   API -->|F5 stdout/syslog, identité du service| Logs
   API -.->|F6 HTTPS, signature/HMAC à définir| Webhook
@@ -48,8 +48,8 @@ Les flux F6 à F8 sont des options futures. L'interface partenaire et le fournis
 
 | # | Flux ou élément | STRIDE | Scénario d'attaque dans le sujet | Risque Top 10 2023 | Impact | Probabilité | Priorité | Contremesure prévue | Statut |
 |---|---|---|---|---|---:|---:|---:|---|---|
-| **T1 ★** | F2, API / données d'une serre | Élévation de privilèges | Un exploitant remplace `greenhouseId` par celui d'une autre exploitation et lit ses mesures ou modifie sa consigne. | API1 Broken Object Level Authorization | 3 | 3 | **9** | Vérifier l'appartenance à chaque opération objet; tests croisés entre utilisateurs en S9. | à traiter |
-| **T2 ★** | F3, commandes d'arrosage | Falsification | Un capteur compromis rejoue ou forge une commande d'arrosage acceptée comme si elle venait de l'actionneur autorisé. | API2 Broken Authentication | 3 | 3 | **9** | Identité distincte par appareil, rotation/révocation, nonce ou idempotence et TLS mutuel à étudier. | à traiter |
+| **T1 ★** | F2, API / données d'une serre | Élévation de privilèges | Un exploitant remplace `greenhouseId` par celui d'une autre exploitation et lit ses mesures ou modifie sa consigne. | API1 Broken Object Level Authorization | 3 | 3 | **9** | Vérifier l'appartenance à chaque opération objet; tests croisés entre utilisateurs en S9. | **traité (S8)** : `GreenhouseService::get()` compare `ownerId` au `sub` du jeton (404 sinon) ; listes filtrées par propriétaire ; `AuthenticationAuthorizationTest` couvre la lecture, l'écriture, la suppression et les sous-ressources d'un autre exploitant. |
+| **T2 ★** | F3, commandes d'arrosage | Falsification | Un capteur compromis rejoue ou forge une commande d'arrosage acceptée comme si elle venait de l'actionneur autorisé. | API2 Broken Authentication | 3 | 3 | **9** | Identité distincte par appareil, rotation/révocation, nonce ou idempotence et TLS mutuel à étudier. | **partiellement traité (S8)** : l'actionneur authentifie désormais un rôle (`ROLE_ACTIONNEUR`) distinct du maraîcher et ne peut agir que sur la serre de son propriétaire (BOLA). Reste à traiter : une clé par appareil physique plutôt qu'un `sub` partagé par serre, rotation/révocation, nonce anti-rejeu — voir [ADR 0002](adr/0002-authentification-devices.md). |
 | **T3 ★** | F2, endpoint d'arrosage | Déni de service | Un exploitant ou client compromis soumet en boucle des commandes d'arrosage et épuise les ressources ou inonde une serre. | API4 Unrestricted Resource Consumption | 3 | 3 | **9** | Quotas, limitation de débit, validation de fréquence et limites de lots; tests en S9. | à traiter |
 | T4 | F2, JWT | Usurpation | Un tiers récupère un jeton d'exploitant dans le navigateur ou les journaux puis agit jusqu'à son expiration. | API2 Broken Authentication | 3 | 2 | 6 | TLS, durée courte, stockage client prudent, aucune journalisation du jeton, révocation/rotation. | à traiter |
 | T5 | F2, DTO et filtres | Falsification | Un développeur tiers envoie une valeur de consigne ou un état inattendu qui contourne la validation métier. | API3 Broken Object Property Level Authorization | 2 | 2 | 4 | Schémas d'entrée stricts, listes de champs autorisés, bornes métier et tests de validation. | à traiter |

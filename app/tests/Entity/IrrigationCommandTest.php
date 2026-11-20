@@ -13,7 +13,7 @@ class IrrigationCommandTest extends TestCase
 {
     private function actuator(): Actuator
     {
-        return new Actuator(new Greenhouse('Serre'), 'act-1');
+        return new Actuator(new Greenhouse('test-owner', 'Serre'), 'act-1');
     }
 
     public function testNewCommandIsPending(): void
