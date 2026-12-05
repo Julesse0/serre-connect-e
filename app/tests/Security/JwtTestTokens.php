@@ -21,16 +21,20 @@ trait JwtTestTokens
     private const ISSUER = 'https://auth.serre-connectee.test';
     private const AUDIENCE = 'api-serre-test';
 
-    private function token(string $sub = 'integration-test', array $roles = ['ROLE_EXPLOITANT', 'ROLE_PASSERELLE', 'ROLE_ACTIONNEUR'], int $ttl = 3600): string
+    private function token(string $sub = 'integration-test', array $roles = ['ROLE_EXPLOITANT', 'ROLE_PASSERELLE'], int $ttl = 3600, ?int $deviceId = null): string
     {
-        return $this->sign($this->devJwk(), [
+        $claims = [
             'sub' => $sub,
             'roles' => $roles,
             'iss' => self::ISSUER,
             'aud' => self::AUDIENCE,
             'iat' => time(),
             'exp' => time() + $ttl,
-        ]);
+        ];
+        if ($deviceId !== null) {
+            $claims['device_id'] = $deviceId;
+        }
+        return $this->sign($this->devJwk(), $claims);
     }
 
     private function expiredToken(string $sub = 'integration-test'): string

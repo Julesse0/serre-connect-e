@@ -39,6 +39,7 @@ final class DevJwtPrintCommand extends Command
         $this
             ->addOption('sub', null, InputOption::VALUE_REQUIRED, 'Identité (revendication sub) du jeton.', 'dev-exploitant-1')
             ->addOption('roles', null, InputOption::VALUE_REQUIRED, 'Rôles séparés par des virgules.', 'ROLE_EXPLOITANT,ROLE_PASSERELLE,ROLE_ACTIONNEUR')
+            ->addOption('device-id', null, InputOption::VALUE_REQUIRED, "Identifiant de l'actionneur associé au jeton.", '1')
             ->addOption('ttl', null, InputOption::VALUE_REQUIRED, "Durée de validité en secondes.", '86400')
             ->addOption('raw', null, InputOption::VALUE_NONE, 'N\'affiche que le jeton, sans aucun habillage (pour les scripts).');
     }
@@ -54,11 +55,17 @@ final class DevJwtPrintCommand extends Command
 
         $sub = (string) $input->getOption('sub');
         $roles = array_values(array_filter(array_map('trim', explode(',', (string) $input->getOption('roles')))));
+        $deviceId = filter_var($input->getOption('device-id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $ttl = (int) $input->getOption('ttl');
+        if ($deviceId === false) {
+            $io->error('--device-id doit être un entier positif.');
+            return Command::FAILURE;
+        }
 
         $payload = json_encode([
             'sub' => $sub,
             'roles' => $roles,
+            'device_id' => $deviceId,
             'iss' => $this->issuer,
             'aud' => $this->audience,
             'iat' => time(),
@@ -79,7 +86,7 @@ final class DevJwtPrintCommand extends Command
         }
 
         $io->title('Jeton de développement (RS256)');
-        $io->text(["sub   : $sub", 'roles : ' . implode(', ', $roles), "exp   : dans {$ttl}s"]);
+        $io->text(["sub        : $sub", 'roles      : ' . implode(', ', $roles), "device_id : $deviceId", "exp        : dans {$ttl}s"]);
         $io->writeln($token);
         $io->newLine();
         $io->text('Exemple :');

@@ -52,7 +52,7 @@ final class ApiOperationsService
         $greenhouse = $this->greenhouses->get($greenhouseId, $ownerId);
         [$page, $limit] = $this->pagination($rawPage, $rawLimit);
         $repo = $this->em->getRepository(Actuator::class);
-        $criteria = ['greenhouse' => $greenhouse];
+        $criteria = ['greenhouse' => $greenhouse, 'revokedAt' => null];
         return $this->pageData($repo->findBy($criteria, ['id' => 'ASC'], $limit, ($page - 1) * $limit), $page, $limit, $repo->count($criteria));
     }
 
@@ -62,6 +62,21 @@ final class ApiOperationsService
         $this->em->persist($actuator);
         $this->em->flush();
         return $actuator;
+    }
+
+    public function revokeActuator(int $greenhouseId, string $ownerId, int $actuatorId): void
+    {
+        $greenhouse = $this->greenhouses->get($greenhouseId, $ownerId);
+        $actuator = $this->em->getRepository(Actuator::class)->findOneBy([
+            'id' => $actuatorId,
+            'greenhouse' => $greenhouse,
+        ]);
+        if ($actuator === null) {
+            throw new NotFoundHttpException('Actionneur introuvable dans cette serre.');
+        }
+
+        $actuator->revoke();
+        $this->em->flush();
     }
 
     public function ingestMeasurements(int $greenhouseId, string $ownerId, MeasurementBatchPayload $payload): int
@@ -115,8 +130,11 @@ final class ApiOperationsService
         return $date;
     }
 
-    public function currentSetpoint(int $greenhouseId, string $ownerId): \App\Entity\HumiditySetpoint
+    public function currentSetpoint(int $greenhouseId, string $ownerId, ?int $deviceId = null): \App\Entity\HumiditySetpoint
     {
+        if ($deviceId !== null) {
+            $this->actuatorDevice($greenhouseId, $ownerId, $deviceId);
+        }
         $setpoint = $this->latestSetpoint($greenhouseId, $ownerId);
         if ($setpoint === null) {
             throw new NotFoundHttpException('Aucune consigne définie.');
@@ -134,9 +152,10 @@ final class ApiOperationsService
         return $this->setpoints->define($this->greenhouses->get($greenhouseId, $ownerId), $value);
     }
 
-    public function listCommands(int $greenhouseId, string $ownerId, mixed $rawStatus, mixed $rawPage, mixed $rawLimit): array
+    public function listCommands(int $greenhouseId, string $ownerId, mixed $rawStatus, mixed $rawPage, mixed $rawLimit, ?int $deviceId = null): array
     {
         $greenhouse = $this->greenhouses->get($greenhouseId, $ownerId);
+        $actuator = $deviceId === null ? null : $this->actuatorDevice($greenhouseId, $ownerId, $deviceId);
         [$page, $limit] = $this->pagination($rawPage, $rawLimit);
         $status = null;
         if ($rawStatus !== null) {
@@ -145,7 +164,7 @@ final class ApiOperationsService
                 throw new \InvalidArgumentException('Statut invalide.');
             }
         }
-        [$items, $total] = $this->commands->listForGreenhouse($greenhouse, $status, $page, $limit);
+        [$items, $total] = $this->commands->listForGreenhouse($greenhouse, $status, $page, $limit, $actuator);
         return $this->pageData($items, $page, $limit, $total);
     }
 
@@ -154,22 +173,37 @@ final class ApiOperationsService
         return $this->commands->request($this->greenhouses->get($greenhouseId, $ownerId), $durationSeconds);
     }
 
-    public function command(int $greenhouseId, string $ownerId, int $commandId): IrrigationCommand
+    public function command(int $greenhouseId, string $ownerId, int $commandId, ?int $deviceId = null): IrrigationCommand
     {
-        $command = $this->commands->findForGreenhouse($this->greenhouses->get($greenhouseId, $ownerId), $commandId);
+        $greenhouse = $this->greenhouses->get($greenhouseId, $ownerId);
+        $actuator = $deviceId === null ? null : $this->actuatorDevice($greenhouseId, $ownerId, $deviceId);
+        $command = $this->commands->findForGreenhouse($greenhouse, $commandId, $actuator);
         if ($command === null) {
             throw new NotFoundHttpException('Commande introuvable dans cette serre.');
         }
         return $command;
     }
 
-    public function updateCommand(int $greenhouseId, string $ownerId, int $commandId, string $status): IrrigationCommand
+    public function updateCommand(int $greenhouseId, string $ownerId, int $commandId, string $status, ?int $deviceId = null): IrrigationCommand
     {
         $next = IrrigationStatus::from($status);
-        $command = $this->command($greenhouseId, $ownerId, $commandId);
+        $command = $this->command($greenhouseId, $ownerId, $commandId, $deviceId);
         $command->transitionTo($next);
         $this->em->flush();
         return $command;
+    }
+
+    private function actuatorDevice(int $greenhouseId, string $ownerId, int $deviceId): Actuator
+    {
+        $actuator = $this->em->getRepository(Actuator::class)->findOneBy([
+            'id' => $deviceId,
+            'greenhouse' => $this->greenhouses->get($greenhouseId, $ownerId),
+            'revokedAt' => null,
+        ]);
+        if ($actuator === null) {
+            throw new NotFoundHttpException('Actionneur introuvable ou révoqué.');
+        }
+        return $actuator;
     }
 
     private function pagination(mixed $rawPage, mixed $rawLimit): array

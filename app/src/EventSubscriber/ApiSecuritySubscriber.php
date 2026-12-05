@@ -56,7 +56,9 @@ final class ApiSecuritySubscriber implements EventSubscriberInterface
             ? 'sha256:'.hash('sha256', $user->getUserIdentifier())
             : 'anonymous';
         $requestId = (string) $request->headers->get('X-Request-ID', '');
-        $requestId = preg_match('/^[A-Za-z0-9._:-]{1,100}$/', $requestId) === 1 ? $requestId : bin2hex(random_bytes(16));
+        $requestId = preg_match('/\A(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})\z/', $requestId) === 1
+            ? $requestId
+            : bin2hex(random_bytes(16));
         $event->getResponse()->headers->set('X-Request-ID', $requestId);
         error_log((string) json_encode([
             'event' => 'api_security_refusal',

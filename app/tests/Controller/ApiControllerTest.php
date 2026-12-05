@@ -16,8 +16,6 @@ final class ApiControllerTest extends WebTestCase
 {
     use JwtTestTokens;
 
-    private const OWNER = 'integration-test';
-
     private AbstractBrowser $client;
     private EntityManagerInterface $em;
     private string $testSubject;
@@ -309,6 +307,7 @@ final class ApiControllerTest extends WebTestCase
 
         $this->client->request('GET', $base.'/'.$id);
         self::assertResponseIsSuccessful();
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer '.$this->token($this->testSubject, ['ROLE_ACTIONNEUR'], 3600, $actuator->getId()));
         $this->client->jsonRequest('PATCH', $base.'/'.$id, ['status' => 'running']);
         self::assertResponseIsSuccessful();
         $this->client->jsonRequest('PATCH', $base.'/'.$id, ['status' => 'done']);
@@ -323,7 +322,7 @@ final class ApiControllerTest extends WebTestCase
 
     private function greenhouse(): Greenhouse
     {
-        $greenhouse = new Greenhouse(self::OWNER, 'Serre intégration');
+        $greenhouse = new Greenhouse($this->testSubject, 'Serre intégration');
         $this->em->persist($greenhouse);
         $this->em->flush();
         return $greenhouse;

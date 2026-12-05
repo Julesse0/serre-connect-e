@@ -60,7 +60,9 @@ class IrrigationCommand
 
     public function transitionTo(IrrigationStatus $next): void
     {
-        if ($this->status === $next) return;
+        if ($this->status === $next) {
+            throw new \DomainException('Cette transition d’état a déjà été appliquée.');
+        }
         $allowed = match ($this->status) {
             IrrigationStatus::Pending => [IrrigationStatus::Running, IrrigationStatus::Failed],
             IrrigationStatus::Running => [IrrigationStatus::Done, IrrigationStatus::Failed],

@@ -365,7 +365,7 @@ paths:
       operationId: listActuators
       deprecated: true
       summary: Lister les actionneurs d'une serre
-      description: Renvoie les actionneurs d'arrosage de la serre, triés par identifiant, de façon paginée.
+      description: Renvoie les actionneurs actifs de la serre, triés par identifiant, de façon paginée.
       tags: [Actionneurs]
       parameters:
         - $ref: '#/components/parameters/Page'
@@ -391,7 +391,7 @@ paths:
       operationId: registerActuator
       deprecated: true
       summary: Enregistrer un actionneur
-      description: Rattache un actionneur d'arrosage à la serre. L'identifiant matériel est unique sur le réseau.
+      description: Enregistre un actionneur d'arrosage actif. Son identifiant de ressource sert à lier les jetons d'appareil à cet actionneur.
       tags: [Actionneurs]
       requestBody:
         required: true
@@ -425,6 +425,35 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+
+  /greenhouses/{greenhouseId}/actuators/{actuatorId}:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+      - name: actuatorId
+        in: path
+        required: true
+        description: Identifiant de l'actionneur à révoquer.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+    delete:
+      operationId: revokeActuator
+      deprecated: true
+      summary: Révoquer un actionneur
+      description: Révoque l'identité de l'actionneur; ses jetons ne peuvent ensuite plus lire ou modifier ses commandes.
+      tags: [Actionneurs]
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '204':
+          description: Actionneur révoqué.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /greenhouses/{greenhouseId}/measurements:
     parameters:
@@ -691,7 +720,8 @@ paths:
       summary: Lister les commandes d'arrosage
       description: |
         Renvoie les commandes d'arrosage de la serre, de la plus ancienne à la plus récente,
-        de façon paginée. L'actionneur récupère ses ordres avec `status=pending`.
+        de façon paginée. Un jeton `ROLE_ACTIONNEUR` ne voit que les commandes liées à son
+        `device_id` actif; l'actionneur récupère ses ordres avec `status=pending`.
       tags: [Arrosage]
       parameters:
         - name: status
@@ -792,7 +822,7 @@ paths:
       operationId: getIrrigationCommand
       deprecated: true
       summary: Consulter une commande d'arrosage
-      description: Renvoie une commande d'arrosage de la serre et son état.
+      description: Renvoie une commande d'arrosage de la serre et son état. Un actionneur ne peut consulter que ses propres commandes.
       tags: [Arrosage]
       responses:
         default:
@@ -814,9 +844,9 @@ paths:
       deprecated: true
       summary: Mettre à jour l'état d'une commande d'arrosage
       description: |
-        Permet à l'actionneur de rendre compte de l'avancement de la commande
-        (`running`, `done` ou `failed`). Redemander l'état courant est sans effet.
-        Une transition interdite (par exemple depuis `done`) est refusée.
+        Permet à l'actionneur authentifié et rattaché à la commande de rendre compte de son avancement
+        (`running`, `done` ou `failed`). Une répétition du même état (rejeu) et toute transition interdite
+        sont refusées avec `409`.
       tags: [Arrosage]
       requestBody:
         required: true

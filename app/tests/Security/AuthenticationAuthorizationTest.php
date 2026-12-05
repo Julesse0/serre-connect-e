@@ -36,6 +36,14 @@ final class AuthenticationAuthorizationTest extends WebTestCase
         self::assertProblem(401, $this->client);
     }
 
+    public function testRefusalReplacesNonOpaqueRequestId(): void
+    {
+        $this->client->request('GET', '/v1/greenhouses', [], [], ['HTTP_X_REQUEST_ID' => 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9.signature']);
+
+        self::assertProblem(401, $this->client);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{32}$/', (string) $this->client->getResponse()->headers->get('X-Request-ID'));
+    }
+
     public function testMalformedTokenIsRejected(): void
     {
         $this->authenticateAs($this->malformedToken());
@@ -106,9 +114,80 @@ final class AuthenticationAuthorizationTest extends WebTestCase
     public function testActuatorRoleCanUpdateIrrigationCommandStatus(): void
     {
         [$greenhouse, $command] = $this->greenhouseWithPendingCommand('owner-a');
-        $this->authenticateAs($this->token('owner-a', ['ROLE_ACTIONNEUR']));
+        $this->authenticateAs($this->token('owner-a', ['ROLE_ACTIONNEUR'], 3600, $command->getActuator()->getId()));
         $this->client->jsonRequest('PATCH', '/v1/greenhouses/'.$greenhouse->getId().'/irrigation-commands/'.$command->getId(), ['status' => 'running']);
         self::assertResponseIsSuccessful();
+    }
+
+    public function testActuatorCannotUpdateAnotherDevicesCommand(): void
+    {
+        [$greenhouse, $command] = $this->greenhouseWithPendingCommand('owner-a');
+        $otherActuator = new Actuator($greenhouse, 'valve-'.bin2hex(random_bytes(5)));
+        $this->em->persist($otherActuator);
+        $this->em->flush();
+
+        $this->authenticateAs($this->token('owner-a', ['ROLE_ACTIONNEUR'], 3600, $otherActuator->getId()));
+        $this->client->jsonRequest('PATCH', '/v1/greenhouses/'.$greenhouse->getId().'/irrigation-commands/'.$command->getId(), ['status' => 'running']);
+
+        self::assertProblem(404, $this->client);
+    }
+
+    public function testActuatorCannotReplaySameStatusTransition(): void
+    {
+        [$greenhouse, $command] = $this->greenhouseWithPendingCommand('owner-a');
+        $this->authenticateAs($this->token('owner-a', ['ROLE_ACTIONNEUR'], 3600, $command->getActuator()->getId()));
+        $path = '/v1/greenhouses/'.$greenhouse->getId().'/irrigation-commands/'.$command->getId();
+
+        $this->client->jsonRequest('PATCH', $path, ['status' => 'running']);
+        self::assertResponseIsSuccessful();
+        $this->client->jsonRequest('PATCH', $path, ['status' => 'running']);
+
+        self::assertProblem(409, $this->client);
+    }
+
+    public function testActuatorTokenWithoutDeviceIdentityIsRejected(): void
+    {
+        [$greenhouse] = $this->greenhouseWithPendingCommand('owner-a');
+        $this->authenticateAs($this->token('owner-a', ['ROLE_ACTIONNEUR']));
+        $this->client->request('GET', '/v1/greenhouses/'.$greenhouse->getId().'/irrigation-commands');
+
+        self::assertProblem(401, $this->client);
+    }
+
+    public function testActuatorCanOnlyListItsOwnCommands(): void
+    {
+        $greenhouse = $this->greenhouseOwnedBy('owner-a');
+        $firstActuator = new Actuator($greenhouse, 'valve-'.bin2hex(random_bytes(5)));
+        $secondActuator = new Actuator($greenhouse, 'valve-'.bin2hex(random_bytes(5)));
+        $this->em->persist($firstActuator);
+        $this->em->persist($secondActuator);
+        $firstCommand = new IrrigationCommand($firstActuator, 30);
+        $secondCommand = new IrrigationCommand($secondActuator, 30);
+        $this->em->persist($firstCommand);
+        $this->em->persist($secondCommand);
+        $this->em->flush();
+
+        $this->authenticateAs($this->token('owner-a', ['ROLE_ACTIONNEUR'], 3600, $firstActuator->getId()));
+        $this->client->request('GET', '/v1/greenhouses/'.$greenhouse->getId().'/irrigation-commands');
+
+        self::assertResponseIsSuccessful();
+        $body = json_decode($this->client->getResponse()->getContent(), true);
+        self::assertSame(1, $body['total']);
+        self::assertSame($firstActuator->getId(), $body['items'][0]['actuatorId']);
+    }
+
+    public function testRevokedActuatorTokenCannotUpdateCommands(): void
+    {
+        [$greenhouse, $command] = $this->greenhouseWithPendingCommand('owner-a');
+        $actuatorId = $command->getActuator()->getId();
+        $this->authenticateAs($this->token('owner-a', ['ROLE_EXPLOITANT']));
+        $this->client->request('DELETE', '/v1/greenhouses/'.$greenhouse->getId().'/actuators/'.$actuatorId);
+        self::assertResponseStatusCodeSame(204);
+
+        $this->authenticateAs($this->token('owner-a', ['ROLE_ACTIONNEUR'], 3600, $actuatorId));
+        $this->client->jsonRequest('PATCH', '/v1/greenhouses/'.$greenhouse->getId().'/irrigation-commands/'.$command->getId(), ['status' => 'running']);
+
+        self::assertProblem(404, $this->client);
     }
 
     // --- 404 : autorisation au niveau objet (BOLA, API1) ---

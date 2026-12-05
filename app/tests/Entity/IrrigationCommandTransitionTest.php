@@ -28,10 +28,10 @@ final class IrrigationCommandTransitionTest extends TestCase
         $command->transitionTo(IrrigationStatus::Done);
     }
 
-    public function testSameStateIsIdempotent(): void
+    public function testSameStateTransitionIsRejected(): void
     {
         $command = new IrrigationCommand(new Actuator(new Greenhouse('test-owner', 'Serre test'), 'valve-test'), 30);
+        $this->expectException(\DomainException::class);
         $command->transitionTo(IrrigationStatus::Pending);
-        self::assertSame(IrrigationStatus::Pending, $command->getStatus());
     }
 }

@@ -129,7 +129,7 @@ Les trois rôles métier de la table des endpoints (§2) sont portés par le jet
 |---|---|---|---|
 | maraîcher | `ROLE_EXPLOITANT` | l'application web du propriétaire d'une serre | CRUD des serres, capteurs, actionneurs ; consigne ; déclencher et consulter l'arrosage |
 | passerelle | `ROLE_PASSERELLE` | le boîtier IoT qui relaie les capteurs d'une serre | `POST` des mesures (ingestion), uniquement |
-| actionneur | `ROLE_ACTIONNEUR` | la vanne d'arrosage de la serre | lire les commandes (`GET`, dont `status=pending`), rendre compte d'un état (`PATCH`) |
+| actionneur | `ROLE_ACTIONNEUR` + `device_id` | une vanne d'arrosage enregistrée | lire ses commandes (`GET`, dont `status=pending`), rendre compte une seule fois d'une transition d'état (`PATCH`) |
 
 Un jeton peut porter plusieurs rôles (un même maraîcher peut aussi exploiter la passerelle de test, par exemple), mais chaque opération n'en exige qu'un sous-ensemble précis — voir la colonne « Rôle autorisé » du §2 et `ApiController` (le docblock de tête de la classe reprend cette matrice).
 
@@ -138,7 +138,7 @@ Un jeton peut porter plusieurs rôles (un même maraîcher peut aussi exploiter 
 - **Niveau fonction (BFLA, API5)** : avant toute autre chose, chaque route vérifie que l'identité porte l'un des rôles exigés. Une identité authentifiée mais du mauvais rôle (ex. la passerelle qui tente de lister les serres) reçoit **403**, que la ressource visée existe ou non.
 - **Niveau objet (BOLA, API1)** : chaque serre appartient à un maraîcher (`ownerId`, la revendication `sub` de son jeton). Toute route qui reçoit un `{greenhouseId}` — directement ou via une sous-ressource — vérifie cette appartenance et répond **404** sur la serre d'un autre, pour ne pas révéler qu'elle existe. Les listes (`GET /greenhouses`) sont filtrées par propriétaire : un maraîcher ne voit jamais les serres d'un autre, quel que soit le filtre envoyé.
 
-Les jetons des appareils (passerelle, actionneur) portent le `sub` du maraîcher auquel ils sont rattachés : le contrôle d'objet ci-dessus s'applique donc à eux aussi, à l'identique — un appareil provisionné pour la serre d'un exploitant ne peut pas agir sur celle d'un autre. C'est une simplification délibérée pour ce sprint (voir `docs/adr/0002-authentification-devices.md` pour l'alternative — une clé par device — envisagée pour la suite).
+Les jetons d'actionneur portent le `sub` du maraîcher et un `device_id` signé correspondant à une ligne `Actuator` active. Le serveur vérifie cette identité pour la consigne et les commandes; les commandes visibles/modifiables sont limitées à cet actionneur. Une transition de statut déjà appliquée est refusée (`409`), ce qui empêche le rejeu de la même mise à jour. L'exploitant peut révoquer un actionneur; pour le renouveler, il enregistre un nouvel actionneur puis le fournisseur d'identité émet un jeton avec son nouvel identifiant. Les passerelles gardent les opérations d'ingestion limitées à leur rôle et au propriétaire de la serre.
 
 ### Vérification du jeton
 

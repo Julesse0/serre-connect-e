@@ -13,8 +13,9 @@ use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface
 
 /**
  * Resource server : vérifie un jeton Bearer JWT (signature RS256, exp, iss, aud via {@see JwtVerifier})
- * et place l'identité (`sub`) et les droits (`roles`) dans le contexte de la requête. La suite du code
- * ne lit plus jamais l'identité ailleurs (ni dans le corps, ni dans un paramètre de chemin).
+ * et place l'identité (`sub`), les droits (`roles`) et l'identité d'actionneur (`device_id`) dans le
+ * contexte de la requête. La suite du code ne lit plus jamais l'identité ailleurs (ni dans le corps,
+ * ni dans un paramètre de chemin).
  *
  * Toute exception de vérification (jeton malformé, signature invalide, algorithme refusé, jeton expiré,
  * mauvais émetteur ou mauvaise audience...) est traduite en 401 `application/problem+json`, jamais en 500.
@@ -39,8 +40,22 @@ final class JwtAuthenticator extends AbstractAuthenticator implements Authentica
         }
 
         $roles = is_array($claims['roles'] ?? null) ? array_values(array_filter($claims['roles'], 'is_string')) : [];
+        $rawDeviceId = $claims['device_id'] ?? null;
+        $deviceId = null;
+        if ($rawDeviceId !== null) {
+            if ((!is_int($rawDeviceId) && !is_string($rawDeviceId)) || preg_match('/^[1-9]\d*$/D', (string) $rawDeviceId) !== 1) {
+                throw new AuthenticationException('Identité d’actionneur invalide.');
+            }
+            $deviceId = filter_var($rawDeviceId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($deviceId === false) {
+                throw new AuthenticationException('Identité d’actionneur invalide.');
+            }
+        }
+        if (in_array('ROLE_ACTIONNEUR', $roles, true) && $deviceId === null) {
+            throw new AuthenticationException('Identité d’actionneur requise.');
+        }
 
-        return new SelfValidatingPassport(new UserBadge($claims['sub'], static fn (string $id) => new ApiUser($id, $roles)));
+        return new SelfValidatingPassport(new UserBadge($claims['sub'], static fn (string $id) => new ApiUser($id, $roles, $deviceId)));
     }
 
     public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?JsonResponse { return null; }

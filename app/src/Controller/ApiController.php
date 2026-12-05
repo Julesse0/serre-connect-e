@@ -33,14 +33,14 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  *   - ROLE_EXPLOITANT  : le maraîcher propriétaire d'une serre — CRUD de ses serres, capteurs,
  *     actionneurs, consigne et commandes d'arrosage.
  *   - ROLE_PASSERELLE  : la passerelle IoT d'une serre — ingestion des mesures uniquement.
- *   - ROLE_ACTIONNEUR  : la vanne d'arrosage d'une serre — lecture des commandes et compte rendu d'état.
+ *   - ROLE_ACTIONNEUR  : un actionneur enregistré — lecture et mise à jour de ses propres commandes.
  *
  * Deux contrôles indépendants s'appliquent à chaque opération :
  *   - niveau fonction (BFLA, API5) : `requireRole()` vérifie que l'identité porte l'un des rôles
  *     exigés par la matrice ci-dessus → 403 sinon ;
  *   - niveau objet (BOLA, API1) : chaque service reçoit l'identité du demandeur (`sub`) et ne charge
- *     que les serres dont elle est propriétaire → 404 sur celles d'un autre, pour ne pas révéler leur
- *     existence (voir GreenhouseService::get()).
+ *     que les serres dont elle est propriétaire → 404 sur celles d'un autre; un actionneur est en plus
+ *     limité à son `device_id` actif.
  */
 #[Route('/v1')]
 final class ApiController
@@ -153,6 +153,14 @@ final class ApiController
         return $this->created($this->actuator($actuator), '/v1/greenhouses/'.$greenhouseId.'/actuators/'.$actuator->getId());
     }
 
+    #[Route('/greenhouses/{greenhouseId}/actuators/{actuatorId}', methods: ['DELETE'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT, 'actuatorId' => self::INT_ID_REQUIREMENT])]
+    public function revokeActuator(int $greenhouseId, int $actuatorId, #[CurrentUser] ?ApiUser $user): Response
+    {
+        $user = $this->requireRole($user, self::ROLE_EXPLOITANT);
+        $this->operations->revokeActuator($greenhouseId, $user->getUserIdentifier(), $actuatorId);
+        return new Response('', Response::HTTP_NO_CONTENT);
+    }
+
     #[Route('/greenhouses/{greenhouseId}/measurements', methods: ['POST'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
     public function ingestMeasurements(int $greenhouseId, #[CurrentUser] ?ApiUser $user, #[MapRequestPayload(acceptFormat: 'json', serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] MeasurementBatchPayload $payload): JsonResponse
     {
@@ -198,7 +206,7 @@ final class ApiController
     public function getSetpoint(int $greenhouseId, Request $request, #[CurrentUser] ?ApiUser $user): JsonResponse
     {
         $user = $this->requireRole($user, self::ROLE_EXPLOITANT, self::ROLE_ACTIONNEUR);
-        $setpoint = $this->operations->currentSetpoint($greenhouseId, $user->getUserIdentifier());
+        $setpoint = $this->operations->currentSetpoint($greenhouseId, $user->getUserIdentifier(), $this->actuatorDeviceId($user));
         $response = $this->json($this->setpoint($setpoint));
         $response->headers->set('ETag', $this->computeSetpointEtag($setpoint));
         $response->isNotModified($request);
@@ -238,6 +246,7 @@ final class ApiController
             $request->query->get('status'),
             $request->query->get('page', 1),
             $request->query->get('limit', 50),
+            $this->actuatorDeviceId($user),
         ), fn (IrrigationCommand $item) => $this->command($item));
     }
 
@@ -253,14 +262,14 @@ final class ApiController
     public function getCommand(int $greenhouseId, int $commandId, #[CurrentUser] ?ApiUser $user): JsonResponse
     {
         $user = $this->requireRole($user, self::ROLE_EXPLOITANT, self::ROLE_ACTIONNEUR);
-        return $this->json($this->command($this->operations->command($greenhouseId, $user->getUserIdentifier(), $commandId)));
+        return $this->json($this->command($this->operations->command($greenhouseId, $user->getUserIdentifier(), $commandId, $this->actuatorDeviceId($user))));
     }
 
     #[Route('/greenhouses/{greenhouseId}/irrigation-commands/{commandId}', methods: ['PATCH'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT, 'commandId' => self::INT_ID_REQUIREMENT])]
     public function updateCommand(int $greenhouseId, int $commandId, #[CurrentUser] ?ApiUser $user, #[MapRequestPayload(acceptFormat: 'json', serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] IrrigationStatusPayload $payload): JsonResponse
     {
         $user = $this->requireRole($user, self::ROLE_ACTIONNEUR);
-        return $this->json($this->command($this->operations->updateCommand($greenhouseId, $user->getUserIdentifier(), $commandId, (string) $payload->status)));
+        return $this->json($this->command($this->operations->updateCommand($greenhouseId, $user->getUserIdentifier(), $commandId, (string) $payload->status, $this->actuatorDeviceId($user))));
     }
 
     /**
@@ -274,6 +283,14 @@ final class ApiController
             throw new AccessDeniedException('Rôle insuffisant pour cette action.');
         }
         return $user;
+    }
+
+    private function actuatorDeviceId(ApiUser $user): ?int
+    {
+        if (!$user->hasAnyRole(self::ROLE_ACTIONNEUR)) {
+            return null;
+        }
+        return $user->getDeviceId() ?? throw new AccessDeniedException('Identité d’actionneur absente.');
     }
 
     private function greenhouse(Greenhouse $greenhouse): array

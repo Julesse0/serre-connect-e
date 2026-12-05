@@ -1,6 +1,6 @@
 # ADR 0002 — Authentification des objets connectés (devices)
 
-- **Statut :** accepté, pour ce sprint (S8) ; à revoir avant un déploiement réel.
+- **Statut :** option B mise en œuvre pour les actionneurs (S9) ; l'émission des jetons reste à la charge du fournisseur d'identité.
 - **Date :** 2026-11-20
 
 ## Contexte
@@ -16,18 +16,18 @@ Le jeton de la passerelle ou de l'actionneur porte le même `sub` que celui du m
 - **Avantages :** un seul mécanisme d'autorisation au niveau objet à écrire, tester et auditer ; aucune colonne ni table supplémentaire ; couvre immédiatement toute la matrice BOLA/BFLA du §4 de `docs/design.md`.
 - **Inconvénients :** tous les appareils d'un même maraîcher partagent la même identité objet. Un appareil compromis ne peut agir que sur les serres de son propriétaire (déjà une limite correcte), mais on ne peut pas révoquer *un* appareil précis sans révoquer l'accès de tous les appareils de ce maraîcher (ils dépendent du même jeton/de la même émission).
 
-### B. Une clé d'API par device, stockée hachée, rattachée explicitement à une serre
+### B. Une identité distincte par device, rattachée explicitement à une serre
 
-Chaque passerelle et chaque actionneur reçoit sa propre clé (`X-Api-Key` ou jeton `client_credentials` dédié), enregistrée en base avec l'identifiant de la serre et un hachage de la clé (jamais la clé en clair). Le contrôle d'objet vérifie alors l'enregistrement du device, pas un `sub` partagé.
+Chaque passerelle et chaque actionneur reçoit une identité distincte rattachée à une serre. Pour les actionneurs, le JWT garde le `sub` du propriétaire et inclut `device_id`, l'identifiant d'une ligne `Actuator` active; le serveur vérifie cette correspondance pour chaque lecture ou mise à jour de commande. L'authentification cryptographique reste portée par le JWT RS256 vérifié par `JwtVerifier`.
 
-- **Avantages :** révocation unitaire par appareil (cohérent avec la diapositive S8 : « une clé par device, jamais une clé partagée par toute la flotte »), traçabilité fine, résiste à la perte d'un seul appareil.
-- **Inconvénients :** nécessite une table d'enregistrement des devices, un flux de provisionnement, une rotation des clés — hors du périmètre de ce sprint (la contrainte propre du sujet porte sur le volume d'ingestion, pas sur la gestion de flotte de devices).
+- **Avantages :** révocation unitaire, portée limitée à un actionneur, ré-enrôlement avec un nouvel identifiant et protection contre le rejeu d'une même transition de statut.
+- **Limites :** la création/révocation est administrée par l'exploitant; le fournisseur d'identité externe doit garantir qu'un `device_id` n'est émis que pour l'appareil correspondant et protéger/renouveler ses clés de signature.
 
 ## Décision
 
-**Option A** pour ce sprint : simple, couvre la matrice BOLA/BFLA exigée par le TP8 avec un seul mécanisme, et reste honnête avec le threat model (`docs/threat-model.md`, menace **T2**), qui marque déjà l'identité par appareil comme un point « à traiter ». Ce choix est documenté explicitement pour qu'il ne soit pas pris pour une négligence : c'est une simplification assumée, pas un oubli.
+**Option B** pour les actionneurs : chaque jeton `ROLE_ACTIONNEUR` doit porter un `device_id` valide. L'accès aux commandes et à la consigne est limité à l'actionneur actif de la serre; sa révocation est persistée en base, et toute répétition de transition est refusée. La passerelle reste distincte par rôle et ne peut pas mettre à jour les commandes.
 
 ## Conséquences
 
-- Un appareil compromis n'expose que les serres de son propriétaire, jamais celles d'un autre maraîcher (le contrôle d'objet s'applique normalement).
-- Avant un déploiement réel, ou si la menace T2 est priorisée, migrer vers l'**option B** : table `devices` (serre, hachage de clé, date de révocation), un flux de provisionnement, et une vérification dédiée en plus de `JwtVerifier`.
+- Un actionneur compromis ne peut lire ou modifier que ses propres commandes et l'exploitant peut le révoquer sans couper les autres appareils de sa serre.
+- L'émission et la rotation cryptographique des JWT restent à intégrer avec le fournisseur d'identité de production; la commande de développement émet uniquement des jetons de test.
