@@ -174,7 +174,7 @@ Depuis la racine, tu peux valider le contrat OpenAPI localement (Node.js/npm req
 npx --yes @stoplight/spectral-cli@6.15.0 lint openapi.yaml --fail-severity=hint
 ```
 
-Le workflow `.github/workflows/ci.yml` lance les tests et Schemathesis sur GitHub Actions ; `/health/live` fournit son endpoint d'attente. Le workflow `.github/workflows/openapi.yml` publie séparément la documentation Redoc après validation sur `main`. Les requêtes Bruno de `bruno/mock/` ciblent le mock Prism ; pour tester l'API réelle, sélectionne l'environnement `local` et configure un jeton JWT valide. Le mock-token n'est pas un jeton accepté par l'API réelle.
+Le workflow `.github/workflows/ci.yml` lance les tests et Schemathesis sur GitHub Actions ; `/health/live` fournit son endpoint d'attente. Le workflow `.github/workflows/openapi.yml` publie séparément la documentation Redoc après validation sur `main` si la variable de dépôt `ENABLE_GITHUB_PAGES` vaut `true` et que GitHub Pages est disponible pour le dépôt. Les requêtes Bruno de `bruno/mock/` ciblent le mock Prism ; pour tester l'API réelle, sélectionne l'environnement `local` et configure un jeton JWT valide. Le mock-token n'est pas un jeton accepté par l'API réelle.
 
 ### Vérifications S5
 
