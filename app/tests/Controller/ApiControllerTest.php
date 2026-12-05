@@ -20,12 +20,14 @@ final class ApiControllerTest extends WebTestCase
 
     private AbstractBrowser $client;
     private EntityManagerInterface $em;
+    private string $testSubject;
 
     protected function setUp(): void
     {
         $this->client = static::createClient();
         $this->client->disableReboot();
-        $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer '.$this->token());
+        $this->testSubject = 'integration-test-'.bin2hex(random_bytes(5));
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer '.$this->token($this->testSubject));
         $this->em = static::getContainer()->get(EntityManagerInterface::class);
     }
 
@@ -34,6 +36,22 @@ final class ApiControllerTest extends WebTestCase
         $this->client->request('GET', '/health/live');
         self::assertResponseIsSuccessful();
         self::assertSame(['status' => 'ok'], json_decode($this->client->getResponse()->getContent(), true));
+    }
+
+    public function testIrrigationCreationRejectsReservedStatusField(): void
+    {
+        $greenhouse = $this->greenhouse();
+        $actuator = new Actuator($greenhouse, 'reserved-'.bin2hex(random_bytes(5)));
+        $this->em->persist($actuator);
+        $this->em->flush();
+
+        $this->client->jsonRequest('POST', '/v1/greenhouses/'.$greenhouse->getId().'/irrigation-commands', [
+            'durationSeconds' => 60,
+            'status' => 'done',
+        ]);
+
+        self::assertProblem(400, $this->client);
+        self::assertSame(0, $this->em->getRepository(\App\Entity\IrrigationCommand::class)->count([]));
     }
 
     public function testRateLimitReturns429AndRetryAfter(): void
