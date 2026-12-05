@@ -36,6 +36,25 @@ final class ApiControllerTest extends WebTestCase
         self::assertSame(['status' => 'ok'], json_decode($this->client->getResponse()->getContent(), true));
     }
 
+    public function testRateLimitReturns429AndRetryAfter(): void
+    {
+        for ($i = 0; $i < 21; ++$i) {
+            $this->client->request('GET', '/v1/greenhouses');
+        }
+
+        self::assertProblem(429, $this->client);
+        self::assertNotEmpty($this->client->getResponse()->headers->get('Retry-After'));
+    }
+
+    public function testUnauthenticatedRefusalHasCorrelatableRequestId(): void
+    {
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', '');
+        $this->client->request('GET', '/v1/greenhouses');
+
+        self::assertProblem(401, $this->client);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{32}$/', (string) $this->client->getResponse()->headers->get('X-Request-ID'));
+    }
+
     public function testV1ResponsesAnnounceDeprecationAndSuccessor(): void
     {
         $this->client->request('GET', '/v1/greenhouses');
