@@ -31,6 +31,26 @@ Trois rôles portent la matrice d'autorisation détaillée dans [`docs/design.md
 
 L'API ne délivre jamais de jeton elle-même (c'est un *resource server*) ; `bin/console app:dev-jwt:print` en signe un de test avec une clé générée localement (voir ci-dessus, « Générer un JWT local »).
 
+## S10 — Contrôles de sécurité en CI
+
+Le job `security` de la [CI](./.github/workflows/ci.yml) enchaîne trois contrôles à chaque push :
+
+- **SCA :** `composer audit --locked`.
+- **Secrets :** Gitleaks sur tout l'historique.
+- **DAST :** scan ZAP de l'API authentifiée. Le rapport `zap-report.html` est publié en artefact.
+
+Le tri de chaque résultat (ZAP, `composer audit`, Gitleaks, Semgrep) et les décisions associées figurent dans [docs/securite.md](./docs/securite.md). Les faux positifs sont ignorés explicitement dans [zap-rules.conf](./zap-rules.conf) et [.gitleaksignore](./.gitleaksignore).
+
+Lancer le scan ZAP en local, API démarrée sur une base vide avec `API_RATE_LIMIT=100000` dans `app/.env.local` :
+
+```bash
+export TOKEN="$(docker compose exec -T web php bin/console app:dev-jwt:print --raw)"
+bash scripts/seed-zap.sh
+bash scripts/zap-scan.sh   # 0 : rien, 1 : FAIL, 2 : WARN
+```
+
+`zap-coverage.txt` liste les routes réellement appelées et leurs statuts HTTP : les 22 opérations du contrat sont couvertes, sans aucun 401, 403 ou 429. La limite de débit vaut toujours 60 requêtes par minute par défaut ; `API_RATE_LIMIT` ne sert qu'au scan.
+
 ## Périmètre visé
 
 1. Consulter les dernières mesures disponibles pour une serre.
