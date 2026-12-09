@@ -55,3 +55,22 @@ L’outil a été utilisé pour :
 - Validation finale : PHPUnit complet vert (79 tests, 327 assertions).
 - Vérification des journaux pendant PHPUnit : refus `401`, `403` et `429` émis avec route et identifiant de requête; utilisateur anonyme ou identifiant haché, sans jeton brut visible.
 - T1 reste couvert par les contrôles d'accès objet S8; T2 et T3 sont traitées en S9. Le rate limiting HTTP ne remplace pas un quota métier d'arrosage par serre.
+
+## Aide complémentaire utilisée pour la préparation S10
+- Outil : Claude (Anthropic), modèle Claude Opus 5.5.
+- Usage :
+  - **ZAP :** exécution du scan avec la commande du TP. Diagnostic de sa faible couverture : paramètres de chemin non substitués, `DELETE` détruisant le jeu de données, `If-Match` exigé, limitation de débit. Écriture de `scripts/zap-scan.sh`, `scripts/zap_hooks.py`, `scripts/seed-zap.sh` et `zap-rules.conf`.
+  - **Correctifs :** en-têtes de sécurité, erreurs `problem+json` hors `/v1`, durcissement du Dockerfile, limite de débit configurable, avec trois tests de non-régression vérifiés en échec avant le correctif puis au vert après.
+  - **Audits :** audit hors ligne de `composer.lock` contre la base FriendsOfPHP, Gitleaks sur l'historique et Semgrep. Les règles Semgrep viennent du registre public, `--config auto` étant inaccessible depuis l'environnement d'analyse.
+  - **CI :** job `security` et épinglage des actions GitHub par SHA.
+  - **Rédaction :** `docs/securite.md`, finalisation de `docs/rapport-audit.md` (synthèse, limites, preuve avant / après BOLA et BFLA rejouée sur notre API), section S10 du README.
+- Partie concernée : `app/src/EventSubscriber/ApiExceptionSubscriber.php`, `app/config/packages/framework.yaml`, `app/config/services.yaml`, `app/tests/Controller/ApiControllerTest.php`, `docker/apache/Dockerfile`, `.github/workflows/ci.yml`, `.github/workflows/openapi.yml`, `scripts/`, `zap-rules.conf`, `.gitleaksignore`, `.gitignore`, `preuves/bfla-liste-utilisateurs.sh`, `docs/`, `README.md` et cette déclaration.
+- Vérifications réalisées :
+  - PHPUnit : 82 tests, 340 assertions.
+  - ZAP : code de sortie 2 avant le correctif, 0 après ; 22 opérations sur 22 couvertes.
+  - Gitleaks : aucune fuite restante après traitement.
+  - Semgrep : 16 résultats, puis 4 justifiés.
+- Vérifications humaines restant à faire :
+  - `composer update` des 15 paquets signalés, puis `composer audit` (voir `docs/securite.md` §2) ;
+  - relancer Semgrep avec la commande exacte du TP (`--config auto`) ;
+  - vérifier que le job `security` passe au vert sur GitHub Actions.

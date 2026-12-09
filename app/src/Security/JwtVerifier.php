@@ -59,7 +59,8 @@ final class JwtVerifier
         $jws = $this->serializer->unserialize($token);
         $this->headerChecker->check($jws, 0);
 
-        if (!$this->verifier->verifyWithKeySet($jws, $this->jwks->publicJwks(), 0)) {
+        // verify() (web-token >= 4.3) remplace verifyWithKeySet(), dépréciée et retirée en 5.0.
+        if (!$this->verifier->verify($jws, $this->jwks->publicJwks(), 0)->isVerified()) {
             throw new \RuntimeException('Signature JWT invalide.');
         }
 

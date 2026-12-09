@@ -20,7 +20,7 @@ echo "Compte créé, rôle attendu : customer."
 echo
 echo "== PREUVE — ce compte ordinaire liste TOUS les comptes (devrait être 403, réservé à un rôle admin) =="
 curl -sS -w '\nHTTP %{http_code}\n' -H "Authorization: Bearer $TOKEN" "$BASE_URL/api/Users/" -o /tmp/bfla-users.json -D /tmp/bfla-users-headers.txt
-cat /tmp/bfla-users-headers.txt | head -2
+head -2 /tmp/bfla-users-headers.txt
 python3 -c "
 import json
 d = json.load(open('/tmp/bfla-users.json'))
