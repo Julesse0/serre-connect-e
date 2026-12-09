@@ -21,7 +21,7 @@ bash scripts/zap-scan.sh   # commande du TP + règles de couverture ; écrit zap
 - `--hook=scripts/zap_hooks.py` : avant l'arrêt de ZAP, écrit `zap-coverage.txt`, la liste des routes réellement appelées avec leurs statuts HTTP ;
 - des règles « replacer » supplémentaires, nécessaires à la couverture (voir 1.2).
 
-La CI exécute ce script avec l'image `ghcr.io/zaproxy/zaproxy:stable`. Les rapports versionnés ont été produits avec ZAP 2.16.1 et le même script `zap-api-scan.py`.
+La CI exécute ce script avec l'image `ghcr.io/zaproxy/zaproxy:stable` (ZAP 2.17.1 en décembre 2026). Le rapport final versionné a été produit avec ZAP 2.17.1 et le même script `zap-api-scan.py` ; le rapport « avant », avec ZAP 2.16.1.
 
 ### 1.2 Couverture des routes protégées
 
@@ -44,9 +44,11 @@ Un premier essai avec la commande brute du TP, sur le même `openapi.yaml`, pass
 |---|---|---|---|---|---|---|---|
 | Z1 | Server Leaks Information via « X-Powered-By » (10037) | Low (Medium) | 12 | Oui : `curl -si .../v1/greenhouses` renvoie `X-Powered-By: PHP/8.4.28` (`docs/securite/preuve-avant.txt`). | La version exacte de PHP aide à cibler une CVE connue (PHP a publié deux séries de correctifs critiques en octobre et novembre 2026). | **Corriger** | Corrigé |
 | Z2 | X-Content-Type-Options Header Missing (10021) | Low (Medium) | 12 | Oui, sur toutes les réponses JSON. | Un navigateur pourrait interpréter une réponse comme un autre type de contenu (MIME sniffing). Risque faible pour une API JSON, correctif sans coût. | **Corriger** | Corrigé |
-| Z3 | Unexpected Content-Type was returned (100001) | Low (High) | 847 | Oui : `curl -si .../WEB-INF/web.xml` renvoie `text/html` (`preuve-avant.txt`). | **Plus grave que le niveau Low affiché.** Hors `/v1`, Symfony répondait avec sa page d'erreur HTML qui, en `APP_ENV=dev` (valeur de `docker-compose`), expose la trace et les classes internes (`App\Kernel`, `App\EventSubscriber\ApiSecuritySubscriber`, etc.). ZAP a d'ailleurs réutilisé ces noms comme chemins à sonder (1 452 requêtes hors API avant le correctif, 126 après). | **Corriger** | Corrigé |
+| Z3 | Unexpected Content-Type was returned (100001) | Low (High) | 847 (+ 9 en CI, voir Z3 bis) | Oui : `curl -si .../WEB-INF/web.xml` renvoie `text/html` (`preuve-avant.txt`). | **Plus grave que le niveau Low affiché.** Hors `/v1`, Symfony répondait avec sa page d'erreur HTML qui, en `APP_ENV=dev` (valeur de `docker-compose`), expose la trace et les classes internes (`App\Kernel`, `App\EventSubscriber\ApiSecuritySubscriber`, etc.). ZAP a d'ailleurs réutilisé ces noms comme chemins à sonder (1 452 requêtes hors API avant le correctif, 126 après). | **Corriger** | Corrigé |
 | Z4 | Timestamp Disclosure - Unix (10096) | Low (Low) | 11 | Oui, mais la valeur est `Deprecation: @1794873600`. | Aucun : c'est la date de dépréciation publique de `/v1` (17/11/2027, RFC 9745), annoncée volontairement depuis S6. | **Faux positif** : `10096 IGNORE` dans `zap-rules.conf` | Ignoré |
-| Z5 | Path Traversal (6) | **High** (Low) | 1 | **Non.** ZAP a envoyé `hardwareId: "sensors"` (dernier segment de l'URL) sur `POST /v1/greenhouses/1/sensors` et a obtenu 201. Rejoué avec `"../../../../etc/passwd"` : 201, la chaîne est stockée et renvoyée telle quelle, sans contenu de fichier (`docs/securite/repro-path-traversal.txt`). | Aucun : `hardwareId` n'est utilisé que comme valeur stockée par Doctrine (requête paramétrée) ; aucun accès au système de fichiers ne l'utilise. | **Faux positif** : règle `6 OUTOFSCOPE` limitée à cette URL dans `zap-rules.conf`, la règle reste active ailleurs | Ignoré |
+| Z3 bis | Unexpected Content-Type was returned (100001), en CI | Low (High) | 9 | Oui, uniquement derrière Apache (le scan local utilisait le serveur PHP intégré) : `/.htaccess` et `/server-status` en 403, `/adminer.php` en 404. | Pages d'erreur HTML d'Apache, produites sans passer par Symfony. | **Corriger** : `ErrorDocument 403/404` vers `public/_errors/*.json`, servis en `application/problem+json` (`docker/apache/vhost.conf`). | Corrigé, à confirmer par la CI |
+| Z5 | Path Traversal (6) | **High** (Low) | 1 | **Non.** Selon le passage, la règle se déclenche sur `POST /v1/greenhouses/1/sensors` ou sur `GET /v1/greenhouses/1/sensors/1` (en CI). Par exemple, ZAP envoie `hardwareId: "sensors"` (dernier segment de l'URL) et obtient 201. Rejoué avec `"../../../../etc/passwd"` : 201, la chaîne est stockée et renvoyée telle quelle, sans contenu de fichier (`docs/securite/repro-path-traversal.txt`). | Aucun : aucune entrée de l'API n'atteint le système de fichiers. Seul `App\Security\DevJwks` lit et écrit un fichier, à un chemin fixe (`var/jwt`) ; `hardwareId` est seulement stocké par Doctrine (requête paramétrée). | **Faux positif** : règle `6 OUTOFSCOPE` limitée à `/v1` dans `zap-rules.conf`, la règle reste active ailleurs | Ignoré |
+| Z7 | Cross-Origin-Resource-Policy Header Missing or Invalid (90004), nouvelle règle de ZAP 2.17 | Low (Medium) | 12 | Oui, sur toutes les réponses. | Une autre origine pourrait charger nos réponses en mode no-cors (`<img>`, `<script>`). Risque faible pour une API JSON, correctif sans coût. | **Corriger** : `Cross-Origin-Resource-Policy: same-origin`, testé dans `testResponsesCarrySecurityHeaders`. Les appels `fetch` du front, en CORS, ne sont pas concernés. | Corrigé |
 | Z6 | User Agent Fuzzer (10104) | Informational (Medium) | 228 | Non lié au User-Agent. | Aucun : le code ne lit jamais `User-Agent`. Les écarts viennent de l'état qui change pendant le scan (premier `DELETE` en 204, suivants en 404 ; listes qui grossissent). | **Accepté** (informatif, sans effet sur le code de sortie) | Accepté |
 
 Le rapport HTML liste toujours Z4 et Z5 : `zap-rules.conf` agit sur le résultat du scan (le code de sortie) et non sur le contenu du rapport généré par ZAP.
@@ -64,7 +66,7 @@ Le rapport HTML liste toujours Z4 et Z5 : `zap-rules.conf` agit sur le résultat
 
 | Preuve | Avant | Après |
 |---|---|---|
-| PHPUnit | Les 3 nouveaux tests **échouent** sur l'ancien gestionnaire (`null` au lieu de `nosniff` ; `text/html` au lieu de `application/problem+json`). | Suite complète : **82 tests OK** (340 assertions). |
+| PHPUnit | Les 3 nouveaux tests **échouent** sur l'ancien gestionnaire (`null` au lieu de `nosniff` ; `text/html` au lieu de `application/problem+json`). | Suite complète : **82 tests OK** (341 assertions). |
 | HTTP (`preuve-avant.txt`, `preuve-apres.txt`) | `X-Powered-By: PHP/8.4.28` ; `/WEB-INF/web.xml` répond en `text/html` avec les classes internes. | En-têtes de sécurité présents, plus de `X-Powered-By` ; `/WEB-INF/web.xml` répond 404 en `application/problem+json`. |
 | ZAP | Code de sortie 2 : 3 WARN (Z1, Z2, Z3). | Code de sortie 0 : 0 WARN, 0 FAIL. |
 
@@ -148,6 +150,7 @@ Défini dans `.github/workflows/ci.yml`. Chaque étape s'exécute même si la pr
 **Deux pièges corrigés après le premier passage en CI :**
 
 - **Gitleaks en 403 sur une pull request.** L'action lit la liste des commits de la PR via l'API GitHub, alors que le workflow ne donne que `contents: read`. Le job déclare donc aussi `pull-requests: read`.
+- **ZAP en code 3 (`Permission denied: zap-report.html`).** Les rapports versionnés appartiennent à l'utilisateur du runner, et le conteneur ZAP ne peut pas les écraser. Le job les supprime avant le scan.
 - **ZAP en 401 dès le jeu de données.** `app:dev-jwt:print` s'exécute en root dans le conteneur et crée `var/jwt` (0700) et la clé (0600) en root. Apache, qui tourne en `www-data`, ne peut pas les lire et refuse tous les jetons. Ce phénomène est invisible sous Windows, où les montages Docker ignorent les droits. Un `chown -R www-data:www-data var/jwt` suit maintenant la génération du jeton, dans les jobs `security` et `contract`.
 
 **Statut attendu :**

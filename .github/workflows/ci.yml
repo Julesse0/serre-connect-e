@@ -118,6 +118,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           chmod 777 . # le conteneur ZAP écrit le rapport dans le dossier monté
+          # Les rapports versionnés appartiennent à l'utilisateur du runner : le conteneur ZAP
+          # ne peut pas les écraser (Permission denied, code 3). On les supprime avant le scan.
+          rm -f zap-report.html zap-report.json zap-coverage.txt
           export TOKEN="$(docker compose exec -T web php bin/console app:dev-jwt:print --raw)"
           # La console tourne en root : elle crée var/jwt (0700) et la clé (0600) en root,
           # illisibles pour Apache (www-data), qui refuserait alors tous les jetons (401).

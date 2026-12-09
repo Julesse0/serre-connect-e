@@ -50,6 +50,10 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
         $response->headers->set('Referrer-Policy', 'no-referrer');
+        // Alerte ZAP 90004 (ZAP 2.17) : les réponses ne peuvent pas être chargées par une autre
+        // origine en mode no-cors (<img>, <script>). Les appels fetch du front, en CORS, ne sont
+        // pas concernés.
+        $response->headers->set('Cross-Origin-Resource-Policy', 'same-origin');
         $response->headers->remove('X-Powered-By');
         if (\PHP_SAPI !== 'cli' && !headers_sent()) {
             header_remove('X-Powered-By');

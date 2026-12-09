@@ -81,6 +81,7 @@ final class ApiControllerTest extends WebTestCase
         self::assertSame('nosniff', $headers->get('X-Content-Type-Options'));
         self::assertSame('DENY', $headers->get('X-Frame-Options'));
         self::assertSame("default-src 'none'; frame-ancestors 'none'", $headers->get('Content-Security-Policy'));
+        self::assertSame('same-origin', $headers->get('Cross-Origin-Resource-Policy'));
         self::assertFalse($headers->has('X-Powered-By'));
     }
 
