@@ -100,6 +100,8 @@ composer audit --locked          # doit répondre « No security vulnerability a
 ./vendor/bin/phpunit             # 82 tests attendus au vert
 ```
 
+**Effet de bord constaté en CI :** la mise à jour installe `web-token/jwt-library` 4.3, qui déprécie `JWSVerifier::verifyWithKeySet()`. Comme `phpunit.dist.xml` a `failOnDeprecation="true"`, PHPUnit échouait. `JwtVerifier` utilise donc désormais `verify(...)->isVerified()`, et `composer.json` exige `^4.3`. Résultat : 82 tests verts, sans dépréciation.
+
 **Statut :** à faire avant le push. Cette mise à jour ne peut pas être produite hors ligne, car elle exige l'accès à Packagist. Tant qu'elle n'est pas faite, l'étape SCA du job `security` est **rouge pour cette raison documentée**. `composer audit` interroge aussi la base GitHub Advisories : son décompte peut différer légèrement.
 
 ## 3. Secrets — Gitleaks
@@ -142,6 +144,11 @@ Défini dans `.github/workflows/ci.yml`. Chaque étape s'exécute même si la pr
    - démarrage de l'API avec `API_RATE_LIMIT=100000` ;
    - jeton `app:dev-jwt:print`, puis `scripts/seed-zap.sh` et `scripts/zap-scan.sh` ;
    - publication de `zap-report.html`, `zap-report.json` et `zap-coverage.txt` en artefact `zap-report` (`actions/upload-artifact@v4`).
+
+**Deux pièges corrigés après le premier passage en CI :**
+
+- **Gitleaks en 403 sur une pull request.** L'action lit la liste des commits de la PR via l'API GitHub, alors que le workflow ne donne que `contents: read`. Le job déclare donc aussi `pull-requests: read`.
+- **ZAP en 401 dès le jeu de données.** `app:dev-jwt:print` s'exécute en root dans le conteneur et crée `var/jwt` (0700) et la clé (0600) en root. Apache, qui tourne en `www-data`, ne peut pas les lire et refuse tous les jetons. Ce phénomène est invisible sous Windows, où les montages Docker ignorent les droits. Un `chown -R www-data:www-data var/jwt` suit maintenant la génération du jeton, dans les jobs `security` et `contract`.
 
 **Statut attendu :**
 

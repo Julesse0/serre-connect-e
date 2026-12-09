@@ -55,6 +55,9 @@ jobs:
       - name: Run Schemathesis
         run: |
           TOKEN="$(docker compose exec -T web php bin/console app:dev-jwt:print --raw)"
+          # La console tourne en root : elle crée var/jwt (0700) et la clé (0600) en root,
+          # illisibles pour Apache (www-data), qui refuserait alors tous les jetons (401).
+          docker compose exec -T web chown -R www-data:www-data var/jwt
           docker run --rm --network host \
             -v "$PWD:/specs" \
             ghcr.io/schemathesis/schemathesis:stable \
@@ -69,6 +72,11 @@ jobs:
   # une précédente échoue (!cancelled()), pour voir les trois résultats d'un coup.
   security:
     runs-on: ubuntu-latest
+    # Gitleaks lit la liste des commits de la pull request via l'API GitHub : le jeton du
+    # workflow, limité à contents: read au niveau global, doit aussi pouvoir lire les PR.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -111,6 +119,9 @@ jobs:
         run: |
           chmod 777 . # le conteneur ZAP écrit le rapport dans le dossier monté
           export TOKEN="$(docker compose exec -T web php bin/console app:dev-jwt:print --raw)"
+          # La console tourne en root : elle crée var/jwt (0700) et la clé (0600) en root,
+          # illisibles pour Apache (www-data), qui refuserait alors tous les jetons (401).
+          docker compose exec -T web chown -R www-data:www-data var/jwt
           bash scripts/seed-zap.sh
           bash scripts/zap-scan.sh
       - name: Publier le rapport ZAP
