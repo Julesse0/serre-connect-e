@@ -16,6 +16,8 @@ use App\Exception\InvalidBatchException;
 use App\Repository\HumiditySetpointRepository;
 use App\Repository\IrrigationCommandRepository;
 use App\Repository\MeasurementRepository;
+use App\Webhook\WebhookEventPublisher;
+use App\Webhook\WebhookEventType;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -28,6 +30,7 @@ final class ApiOperationsService
         private readonly MeasurementRepository $measurements,
         private readonly HumiditySetpointRepository $setpoints,
         private readonly IrrigationCommandRepository $commands,
+        private readonly WebhookEventPublisher $events,
     ) {}
 
     /** Un maraîcher ne voit que ses propres serres, quel que soit le filtre envoyé (BOLA, API1). */
@@ -99,6 +102,10 @@ final class ApiOperationsService
         // Le serveur reste l'arbitre du temps : l'horodatage de réception vient de son horloge, à la seconde.
         $receivedAt = new \DateTimeImmutable('@'.time());
         $accepted = $this->measurements->insertBatch($greenhouse, $inputs, $receivedAt);
+
+        if ($accepted > 0) {
+            $this->notifyHumidityBelowSetpoint($greenhouse, $inputs, $receivedAt);
+        }
 
         return new IngestionResult($accepted, count($inputs) - $accepted, $receivedAt);
     }
@@ -176,7 +183,11 @@ final class ApiOperationsService
 
     public function requestIrrigation(int $greenhouseId, string $ownerId, int $durationSeconds): IrrigationCommand
     {
-        return $this->commands->request($this->greenhouses->get($greenhouseId, $ownerId), $durationSeconds);
+        $greenhouse = $this->greenhouses->get($greenhouseId, $ownerId);
+        $command = $this->commands->request($greenhouse, $durationSeconds);
+        $this->events->publish($greenhouse, WebhookEventType::IrrigationCommandCreated, $this->commandEventData($command));
+
+        return $command;
     }
 
     public function command(int $greenhouseId, string $ownerId, int $commandId, ?int $deviceId = null): IrrigationCommand
@@ -196,7 +207,55 @@ final class ApiOperationsService
         $command = $this->command($greenhouseId, $ownerId, $commandId, $deviceId);
         $command->transitionTo($next);
         $this->em->flush();
+        $this->events->publish($command->getActuator()->getGreenhouse(), WebhookEventType::IrrigationCommandStatusChanged, $this->commandEventData($command));
         return $command;
+    }
+
+    private function commandEventData(IrrigationCommand $command): array
+    {
+        return [
+            'commandId' => $command->getId(),
+            'actuatorId' => $command->getActuator()->getId(),
+            'status' => $command->getStatus()->value,
+            'durationSeconds' => $command->getDurationSeconds(),
+        ];
+    }
+
+    /**
+     * Notifie les abonnés quand la mesure d'humidité du sol la plus récente du lot passe sous la consigne.
+     * Au plus une alerte par abonné et par {@see WebhookEventPublisher::ALERT_COOLDOWN_SECONDS} : un capteur
+     * qui reste sec ne déclenche pas une notification toutes les 30 secondes.
+     *
+     * @param list<MeasurementInput> $inputs
+     */
+    private function notifyHumidityBelowSetpoint(Greenhouse $greenhouse, array $inputs, \DateTimeImmutable $now): void
+    {
+        $setpoint = $this->setpoints->current($greenhouse);
+        if ($setpoint === null) {
+            return;
+        }
+        $soilSensors = array_map('intval', $this->em->getConnection()->fetchFirstColumn(
+            'SELECT id FROM sensor WHERE greenhouse_id = ? AND type = ? AND id IN (?)',
+            [$greenhouse->getId(), SensorType::SoilHumidity->value, array_values(array_unique(array_map(static fn (MeasurementInput $i) => $i->sensorId, $inputs)))],
+            [\Doctrine\DBAL\ParameterType::INTEGER, \Doctrine\DBAL\ParameterType::STRING, \Doctrine\DBAL\ArrayParameterType::INTEGER],
+        ));
+
+        $latest = null;
+        foreach ($inputs as $input) {
+            if (in_array($input->sensorId, $soilSensors, true) && ($latest === null || $input->measuredAt >= $latest->measuredAt)) {
+                $latest = $input;
+            }
+        }
+        if ($latest === null || $latest->value >= $setpoint->getValue()) {
+            return;
+        }
+
+        $this->events->publish($greenhouse, WebhookEventType::HumidityBelowSetpoint, [
+            'sensorId' => $latest->sensorId,
+            'value' => $latest->value,
+            'setpoint' => $setpoint->getValue(),
+            'measuredAt' => $latest->measuredAt->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\\TH:i:s\\Z'),
+        ], $now, WebhookEventPublisher::ALERT_COOLDOWN_SECONDS);
     }
 
     private function actuatorDevice(int $greenhouseId, string $ownerId, int $deviceId): Actuator
