@@ -1,0 +1,1 @@
+{"id":33,"greenhouseId":219,"type":"soil_humidity","hardwareId":"..\/..\/..\/..\/etc\/passwd"} [201]

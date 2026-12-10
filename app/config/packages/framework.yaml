@@ -1,5 +1,14 @@
 # see https://symfony.com/doc/current/reference/configuration/framework.html
 framework:
+    rate_limiter:
+        api:
+            policy: 'fixed_window'
+            # 60 par défaut (env(API_RATE_LIMIT) dans services.yaml). Le job « security » de la CI
+            # le relève uniquement pour son scan ZAP, qui envoie des milliers de requêtes avec un
+            # seul jeton : sinon presque tout serait refusé en 429 et le DAST ne testerait rien.
+            limit: '%env(int:API_RATE_LIMIT)%'
+            interval: '1 minute'
+            cache_pool: cache.app
     serializer:
         enabled: true
 
@@ -13,6 +22,12 @@ framework:
 
 when@test:
     framework:
+        rate_limiter:
+            api:
+                policy: 'fixed_window'
+                limit: 20
+                interval: '1 minute'
+                cache_pool: cache.app
         test: true
         session:
             storage_factory_id: session.storage.factory.mock_file

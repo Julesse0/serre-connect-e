@@ -21,7 +21,35 @@ Le contrat [v1](./openapi.yaml) reste le contrat des clients installés ; [opena
 
 Les réponses sous `/v1` annoncent la dépréciation jusqu'au `17 novembre 2027` et pointent vers leur URI successeur `/v2`. La consigne est protégée par ETag : `If-None-Match` permet une réponse `304`, tandis que les mises à jour d'une consigne existante exigent `If-Match` et rejettent les versions périmées avec `412` (`428` si l'en-tête manque). La création initiale n'a pas encore d'ETag à présenter ; elle reste donc possible sans `If-Match`.
 
-La génération de l'ETag de consigne est centralisée dans `figerContratPivot` (voir [ApiController.php](./app/src/Controller/ApiController.php)). Cette décision répond à la note interne **NC-206** ; les arbitrages complets figurent dans [l'ADR de versionnement](./docs/adr/0001-versioning.md).
+La génération de l'ETag de consigne est centralisée dans `computeSetpointEtag` (voir [ApiController.php](./app/src/Controller/ApiController.php)) ; les arbitrages complets figurent dans [l'ADR de versionnement](./docs/adr/0001-versioning.md).
+
+## S8 — Authentification et autorisation
+
+Toutes les routes `/v1` exigent un jeton Bearer JWT, vérifié par [`JwtVerifier`](./app/src/Security/JwtVerifier.php) avec `web-token/jwt-library` : signature RS256 contre une JWKS, puis `exp`, `iss` et `aud`. L'algorithme est imposé côté serveur (jamais lu dans le jeton, `none` n'est jamais accepté) ; toute exception de vérification devient un `401` au format `application/problem+json`, jamais un `500`.
+
+Trois rôles portent la matrice d'autorisation détaillée dans [`docs/design.md`](./docs/design.md#4-autorisation--rôles-et-contrôle-daccès-s8) : `ROLE_EXPLOITANT` (le maraîcher), `ROLE_PASSERELLE` (la passerelle IoT, ingestion des mesures uniquement) et `ROLE_ACTIONNEUR` (la vanne d'arrosage, lecture et compte rendu de ses commandes). Un jeton `ROLE_ACTIONNEUR` doit inclure son `device_id` enregistré; les commandes sont limitées à cet actionneur et ses identifiants peuvent être révoqués par l'exploitant. Deux contrôles s'appliquent à chaque opération : au niveau fonction (BFLA, API5), un rôle absent renvoie `403` ; au niveau objet (BOLA, API1), chaque serre appartient à un maraîcher (`ownerId`) et l'accès à celle d'un autre renvoie `404`, y compris sur les listes et les sous-ressources. Les deux sont couverts par [`AuthenticationAuthorizationTest`](./app/tests/Security/AuthenticationAuthorizationTest.php) (jeton absent, malformé, `alg: none`, signé par une autre clé, expiré, mauvaise audience/émetteur, rôle absent, objet d'un autre utilisateur, portée par actionneur, rejeu et révocation).
+
+L'API ne délivre jamais de jeton elle-même (c'est un *resource server*) ; `bin/console app:dev-jwt:print` en signe un de test avec une clé générée localement (voir ci-dessus, « Générer un JWT local »).
+
+## S10 — Contrôles de sécurité en CI
+
+Le job `security` de la [CI](./.github/workflows/ci.yml) enchaîne trois contrôles à chaque push :
+
+- **SCA :** `composer audit --locked`.
+- **Secrets :** Gitleaks sur tout l'historique.
+- **DAST :** scan ZAP de l'API authentifiée. Le rapport `zap-report.html` est publié en artefact.
+
+Le tri de chaque résultat (ZAP, `composer audit`, Gitleaks, Semgrep) et les décisions associées figurent dans [docs/securite.md](./docs/securite.md). Les faux positifs sont ignorés explicitement dans [zap-rules.conf](./zap-rules.conf) et [.gitleaksignore](./.gitleaksignore).
+
+Lancer le scan ZAP en local, API démarrée sur une base vide avec `API_RATE_LIMIT=100000` dans `app/.env.local` :
+
+```bash
+export TOKEN="$(docker compose exec -T web php bin/console app:dev-jwt:print --raw)"
+bash scripts/seed-zap.sh
+bash scripts/zap-scan.sh   # 0 : rien, 1 : FAIL, 2 : WARN
+```
+
+`zap-coverage.txt` liste les routes réellement appelées et leurs statuts HTTP : les 22 opérations du contrat sont couvertes, sans aucun 401, 403 ou 429. La limite de débit vaut toujours 60 requêtes par minute par défaut ; `API_RATE_LIMIT` ne sert qu'au scan.
 
 ## S11 — Client résilient AirQuality
 
@@ -99,7 +127,7 @@ Copy-Item app/.env.example app/.env
 Copy-Item app/.env.example app/.env.local
 ```
 
-Dans `app/.env.local`, remplace `APP_SECRET` et `JWT_SECRET` par deux valeurs différentes générées avec `php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"`. Ne partage pas et ne committe pas ce fichier. La `DATABASE_URL` de l'exemple correspond au service `database` du `docker-compose.yml` fourni. `app/.env` contient les valeurs par défaut nécessaires notamment en environnement de test ; conserve ce fichier local et non committé.
+Dans `app/.env.local`, remplace `APP_SECRET` par une valeur générée avec `php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"`. Ne partage pas et ne committe pas ce fichier. `JWT_ISSUER` et `JWT_AUDIENCE` ne sont pas des secrets (ce sont de simples identifiants vérifiés dans chaque jeton) : les valeurs par défaut conviennent en local. La `DATABASE_URL` de l'exemple correspond au service `database` du `docker-compose.yml` fourni. `app/.env` contient les valeurs par défaut nécessaires notamment en environnement de test ; conserve ce fichier local et non committé.
 
 Puis :
 
@@ -121,22 +149,24 @@ La dernière requête sans JWT doit être refusée en `401` avec `Content-Type: 
 
 ### Générer un JWT local et tester les endpoints
 
-Le jeton doit être généré avec le `JWT_SECRET` de `app/.env.local`. Sous PowerShell :
-
-```powershell
-$jwtLine = Get-Content app/.env.local | Where-Object { $_ -match '^JWT_SECRET=' } | Select-Object -First 1
-$env:JWT_SECRET = ($jwtLine -replace '^JWT_SECRET=', '').Trim().Trim('"')
-$token = (php scripts/generate-dev-jwt.php).Trim()
-curl.exe -i http://localhost:3000/v1/greenhouses -H ("Authorization: Bearer " + $token)
-```
-
-Sous Bash (Linux, macOS, Git Bash ou WSL) :
+L'API est un *resource server* : elle ne fait que **vérifier** les jetons (signature RS256, `exp`, `iss`, `aud`), elle n'en émet jamais via une route HTTP. Pour développer sans serveur d'autorisation, une commande console signe un jeton de test avec une clé générée localement au premier accès (`app/var/jwt/`, jamais committée) :
 
 ```bash
-export JWT_SECRET="valeur-de-JWT_SECRET-de-app/.env.local"
-TOKEN="$(php scripts/generate-dev-jwt.php)"
-curl -i http://localhost:3000/v1/greenhouses \
-  -H "Authorization: Bearer $TOKEN"
+docker compose exec web php bin/console app:dev-jwt:print
+```
+
+Par défaut, le jeton de développement porte les trois rôles et `device_id=1`. `--sub`, `--roles`, `--device-id` et `--ttl` permettent de choisir l'identité, le rôle et l'actionneur correspondant (voir `docs/design.md`, section « Autorisation »). En environnement réel, le fournisseur d'identité doit émettre un jeton distinct par actionneur enregistré. Pour ne récupérer que le jeton, sans habillage :
+
+```bash
+TOKEN="$(docker compose exec -T web php bin/console app:dev-jwt:print --raw)"
+curl -i http://localhost:3000/v1/greenhouses -H "Authorization: Bearer $TOKEN"
+```
+
+Sous PowerShell :
+
+```powershell
+$token = (docker compose exec -T web php bin/console app:dev-jwt:print --raw).Trim()
+curl.exe -i http://localhost:3000/v1/greenhouses -H ("Authorization: Bearer " + $token)
 ```
 
 Lance le test de fumée qui vérifie création (`201` + `Location`), champs inconnus (`400` Problem Details avec `errors`), ressource absente (`404`), lien de pagination, modification et suppression :
@@ -168,7 +198,7 @@ Depuis la racine, tu peux valider le contrat OpenAPI localement (Node.js/npm req
 npx --yes @stoplight/spectral-cli@6.15.0 lint openapi.yaml --fail-severity=hint
 ```
 
-Le workflow `.github/workflows/ci.yml` lance les tests et Schemathesis sur GitHub Actions ; `/health/live` fournit son endpoint d'attente. Le workflow `.github/workflows/openapi.yml` publie séparément la documentation Redoc après validation sur `main`. Les requêtes Bruno de `bruno/mock/` ciblent le mock Prism ; pour tester l'API réelle, sélectionne l'environnement `local` et configure un jeton JWT valide. Le mock-token n'est pas un jeton accepté par l'API réelle.
+Le workflow `.github/workflows/ci.yml` lance les tests et Schemathesis sur GitHub Actions ; `/health/live` fournit son endpoint d'attente. Le workflow `.github/workflows/openapi.yml` publie séparément la documentation Redoc après validation sur `main` si la variable de dépôt `ENABLE_GITHUB_PAGES` vaut `true` et que GitHub Pages est disponible pour le dépôt. Les requêtes Bruno de `bruno/mock/` ciblent le mock Prism ; pour tester l'API réelle, sélectionne l'environnement `local` et configure un jeton JWT valide. Le mock-token n'est pas un jeton accepté par l'API réelle.
 
 ### Vérifications S5
 

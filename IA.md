@@ -40,3 +40,37 @@ L’outil a été utilisé pour :
 - Usage : adaptation du contrat OpenAPI v2 pour la consigne d'humidité, rédaction de l'ADR de versionnement, ajout des en-têtes de dépréciation v1, implémentation du contrôle ETag/If-Match, diagnostic de l'échec Schemathesis ST202 lié aux préconditions et réglage des statuts 412/428 attendus pour cette opération.
 - Partie concernée : `openapi-v2.yaml`, `openapi.yaml`, contrôleur et services Symfony, tests d'intégration, workflows GitHub Actions, `schemathesis.toml` et documentation.
 - Vérification humaine : les tests PHPUnit, Spectral, oasdiff et le démarrage HTTP doivent être exécutés avant la remise finale.
+
+## Aide complémentaire utilisée pour la préparation S8
+- Outil : Claude Code (Anthropic), modèle Sonnet 5.
+- Usage : remplacement de la vérification JWT HMAC codée à la main par `web-token/jwt-library` (RS256, JWKS locale générée au démarrage, vérification `exp`/`iss`/`aud`) ; ajout du propriétaire (`ownerId`) des serres et du contrôle d'accès objet (BOLA, API1) dans `GreenhouseService`/`SensorService`/`ApiOperationsService` ; ajout de trois rôles (`ROLE_EXPLOITANT`, `ROLE_PASSERELLE`, `ROLE_ACTIONNEUR`) et du contrôle d'accès fonction (BFLA, API5) dans `ApiController` ; migration de base de données associée ; commande console `app:dev-jwt:print` pour émettre des jetons de test ; mise à jour du job Schemathesis de la CI ; rédaction de la matrice rôles × actions dans `docs/design.md`, de l'ADR 0002 sur l'authentification des devices et mise à jour de `docs/threat-model.md` (T1, T2).
+- Partie concernée : `src/Security/`, `src/Command/DevJwtPrintCommand.php`, `src/Controller/ApiController.php`, `src/Service/*`, `src/EventSubscriber/ApiExceptionSubscriber.php`, `src/Entity/Greenhouse.php`, la migration associée, `scripts/generate-dev-jwt.php`, les tests `tests/Security/`, le contrat OpenAPI (réponses `403` manquantes sur six opérations), `.github/workflows/ci.yml`, `README.md`, `docs/design.md`, `docs/threat-model.md`, `docs/adr/0002-authentification-devices.md`.
+- Vérification humaine : suite PHPUnit complète exécutée (70 tests, 293 assertions) après chaque étape ; lint Spectral des deux contrats ; parcours Schemathesis complet rejoué contre l'API réelle (3679 cas, 0 échec) ; vérifications manuelles en conditions réelles (jeton absent/malformé/expiré/mauvaise audience → 401, rôle insuffisant → 403, serre d'un autre exploitant en lecture et en écriture → 404) via `curl` contre le conteneur Docker démarré localement.
+## Aide S9
+- Outil : ChatGPT (OpenAI), via Copilot SDK dans VS Code.
+- Usage : tests rouge/vert et implémentation du rate limiting (T3), de l'identité par actionneur, de la révocation et de la protection contre le rejeu (T2); restriction des identifiants de requête journalisés aux formats opaques; pour T5, ajout d'un test rouge/vert confirmant le rejet strict des champs supplémentaires déjà appliqué. Mise à jour du contrat et de la documentation.
+- Partie concernée : authentification JWT, journalisation de sécurité, entité/migration Actionneur, contrôleur et services d'arrosage, commande de jeton de développement, tests PHPUnit, `openapi.yaml`, README, `docs/design.md`, ADR 0002, `docs/threat-model.md` et cette déclaration.
+### Vérifications S9
+- Tests rouge/vert : T3 échoue sans le hook de rate limit (`200` au lieu de `429`), puis passe avec `Retry-After` (1 test, 4 assertions). T5 échoue si les champs supplémentaires sont autorisés (`201` et commande créée), puis passe en mode strict (1 test, 5 assertions). Les cinq tests T2 échouent avant les protections (portée d'actionneur, rejeu, identité manquante, listing et révocation), puis passent après (5 tests, 17 assertions). Le test de journalisation échoue quand un identifiant ressemble à un JWT, puis passe après remplacement par un identifiant opaque (1 test, 4 assertions).
+- Validation finale : PHPUnit complet vert (79 tests, 327 assertions).
+- Vérification des journaux pendant PHPUnit : refus `401`, `403` et `429` émis avec route et identifiant de requête; utilisateur anonyme ou identifiant haché, sans jeton brut visible.
+- T1 reste couvert par les contrôles d'accès objet S8; T2 et T3 sont traitées en S9. Le rate limiting HTTP ne remplace pas un quota métier d'arrosage par serre.
+
+## Aide complémentaire utilisée pour la préparation S10
+- Outil : Claude (Anthropic), modèle Claude Opus 5.5.
+- Usage :
+  - **ZAP :** exécution du scan avec la commande du TP. Diagnostic de sa faible couverture : paramètres de chemin non substitués, `DELETE` détruisant le jeu de données, `If-Match` exigé, limitation de débit. Écriture de `scripts/zap-scan.sh`, `scripts/zap_hooks.py`, `scripts/seed-zap.sh` et `zap-rules.conf`.
+  - **Correctifs :** en-têtes de sécurité, erreurs `problem+json` hors `/v1`, durcissement du Dockerfile, limite de débit configurable, avec trois tests de non-régression vérifiés en échec avant le correctif puis au vert après.
+  - **Audits :** audit hors ligne de `composer.lock` contre la base FriendsOfPHP, Gitleaks sur l'historique et Semgrep. Les règles Semgrep viennent du registre public, `--config auto` étant inaccessible depuis l'environnement d'analyse.
+  - **CI :** job `security` et épinglage des actions GitHub par SHA.
+  - **Rédaction :** `docs/securite.md`, finalisation de `docs/rapport-audit.md` (synthèse, limites, preuve avant / après BOLA et BFLA rejouée sur notre API), section S10 du README.
+- Partie concernée : `app/src/EventSubscriber/ApiExceptionSubscriber.php`, `app/config/packages/framework.yaml`, `app/config/services.yaml`, `app/tests/Controller/ApiControllerTest.php`, `docker/apache/Dockerfile`, `.github/workflows/ci.yml`, `.github/workflows/openapi.yml`, `scripts/`, `zap-rules.conf`, `.gitleaksignore`, `.gitignore`, `preuves/bfla-liste-utilisateurs.sh`, `docs/`, `README.md` et cette déclaration.
+- Vérifications réalisées :
+  - PHPUnit : 82 tests, 340 assertions.
+  - ZAP : code de sortie 2 avant le correctif, 0 après ; 22 opérations sur 22 couvertes.
+  - Gitleaks : aucune fuite restante après traitement.
+  - Semgrep : 16 résultats, puis 4 justifiés.
+- Vérifications humaines restant à faire :
+  - `composer update` des 15 paquets signalés, puis `composer audit` (voir `docs/securite.md` §2) ;
+  - relancer Semgrep avec la commande exacte du TP (`--config auto`) ;
+  - vérifier que le job `security` passe au vert sur GitHub Actions.

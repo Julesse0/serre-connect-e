@@ -22,7 +22,7 @@ class IrrigationCommandRepository extends ServiceEntityRepository
     /** Arrosage manuel : crée une commande « pending » pour l'actionneur de la serre. */
     public function request(Greenhouse $greenhouse, int $durationSeconds): IrrigationCommand
     {
-        $actuator = $this->getEntityManager()->getRepository(Actuator::class)->findOneBy(['greenhouse' => $greenhouse]);
+        $actuator = $this->getEntityManager()->getRepository(Actuator::class)->findOneBy(['greenhouse' => $greenhouse, 'revokedAt' => null]);
         if ($actuator === null) {
             throw new NoActuatorException('Cette serre n\'a pas d\'actionneur d\'arrosage.');
         }
@@ -49,9 +49,9 @@ class IrrigationCommandRepository extends ServiceEntityRepository
     }
 
     /** @return array{0: list<IrrigationCommand>, 1: int} */
-    public function listForGreenhouse(Greenhouse $greenhouse, ?IrrigationStatus $status, int $page, int $limit): array
+    public function listForGreenhouse(Greenhouse $greenhouse, ?IrrigationStatus $status, int $page, int $limit, ?Actuator $actuator = null): array
     {
-        $query = $this->forGreenhouse($greenhouse);
+        $query = $this->forGreenhouse($greenhouse, $actuator);
         if ($status !== null) {
             $query->andWhere('c.status = :status')->setParameter('status', $status);
         }
@@ -61,15 +61,19 @@ class IrrigationCommandRepository extends ServiceEntityRepository
         return [$items, $total];
     }
 
-    public function findForGreenhouse(Greenhouse $greenhouse, int $commandId): ?IrrigationCommand
+    public function findForGreenhouse(Greenhouse $greenhouse, int $commandId, ?Actuator $actuator = null): ?IrrigationCommand
     {
-        return $this->forGreenhouse($greenhouse)->andWhere('c.id = :id')->setParameter('id', $commandId)
+        return $this->forGreenhouse($greenhouse, $actuator)->andWhere('c.id = :id')->setParameter('id', $commandId)
             ->getQuery()->getOneOrNullResult();
     }
 
-    private function forGreenhouse(Greenhouse $greenhouse): QueryBuilder
+    private function forGreenhouse(Greenhouse $greenhouse, ?Actuator $actuator = null): QueryBuilder
     {
-        return $this->createQueryBuilder('c')->join('c.actuator', 'a')
+        $query = $this->createQueryBuilder('c')->join('c.actuator', 'a')
             ->where('a.greenhouse = :greenhouse')->setParameter('greenhouse', $greenhouse);
+        if ($actuator !== null) {
+            $query->andWhere('c.actuator = :actuator')->setParameter('actuator', $actuator);
+        }
+        return $query;
     }
 }

@@ -21,9 +21,9 @@ abstract class DatabaseTestCase extends KernelTestCase
     }
 
     /** @return array{0: Greenhouse, 1: list<Sensor>} */
-    protected function greenhouse(int $sensors = 3): array
+    protected function greenhouse(int $sensors = 3, string $ownerId = 'repository-test-owner'): array
     {
-        $greenhouse = new Greenhouse('Serre test');
+        $greenhouse = new Greenhouse($ownerId, 'Serre test');
         $this->em->persist($greenhouse);
 
         $list = [];

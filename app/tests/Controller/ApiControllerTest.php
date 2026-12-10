@@ -7,20 +7,25 @@ use App\Entity\Greenhouse;
 use App\Entity\Measurement;
 use App\Entity\Sensor;
 use App\Enum\SensorType;
+use App\Tests\Security\JwtTestTokens;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\AbstractBrowser;
 
 final class ApiControllerTest extends WebTestCase
 {
+    use JwtTestTokens;
+
     private AbstractBrowser $client;
     private EntityManagerInterface $em;
+    private string $testSubject;
 
     protected function setUp(): void
     {
         $this->client = static::createClient();
         $this->client->disableReboot();
-        $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer '.$this->token());
+        $this->testSubject = 'integration-test-'.bin2hex(random_bytes(5));
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer '.$this->token($this->testSubject));
         $this->em = static::getContainer()->get(EntityManagerInterface::class);
     }
 
@@ -29,6 +34,77 @@ final class ApiControllerTest extends WebTestCase
         $this->client->request('GET', '/health/live');
         self::assertResponseIsSuccessful();
         self::assertSame(['status' => 'ok'], json_decode($this->client->getResponse()->getContent(), true));
+    }
+
+    public function testIrrigationCreationRejectsReservedStatusField(): void
+    {
+        $greenhouse = $this->greenhouse();
+        $actuator = new Actuator($greenhouse, 'reserved-'.bin2hex(random_bytes(5)));
+        $this->em->persist($actuator);
+        $this->em->flush();
+
+        $this->client->jsonRequest('POST', '/v1/greenhouses/'.$greenhouse->getId().'/irrigation-commands', [
+            'durationSeconds' => 60,
+            'status' => 'done',
+        ]);
+
+        self::assertProblem(400, $this->client);
+        self::assertSame(0, $this->em->getRepository(\App\Entity\IrrigationCommand::class)->count([]));
+    }
+
+    public function testRateLimitReturns429AndRetryAfter(): void
+    {
+        for ($i = 0; $i < 21; ++$i) {
+            $this->client->request('GET', '/v1/greenhouses');
+        }
+
+        self::assertProblem(429, $this->client);
+        self::assertNotEmpty($this->client->getResponse()->headers->get('Retry-After'));
+    }
+
+    public function testUnauthenticatedRefusalHasCorrelatableRequestId(): void
+    {
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', '');
+        $this->client->request('GET', '/v1/greenhouses');
+
+        self::assertProblem(401, $this->client);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{32}$/', (string) $this->client->getResponse()->headers->get('X-Request-ID'));
+    }
+
+    public function testResponsesCarrySecurityHeaders(): void
+    {
+        // S10 : alertes ZAP 10021 (X-Content-Type-Options) et 10037 (X-Powered-By).
+        $this->client->request('GET', '/v1/greenhouses');
+
+        self::assertResponseIsSuccessful();
+        $headers = $this->client->getResponse()->headers;
+        self::assertSame('nosniff', $headers->get('X-Content-Type-Options'));
+        self::assertSame('DENY', $headers->get('X-Frame-Options'));
+        self::assertSame("default-src 'none'; frame-ancestors 'none'", $headers->get('Content-Security-Policy'));
+        self::assertSame('same-origin', $headers->get('Cross-Origin-Resource-Policy'));
+        self::assertFalse($headers->has('X-Powered-By'));
+    }
+
+    public function testErrorsOutsideV1AreProblemDetailsWithoutFrameworkTrace(): void
+    {
+        // S10 : alerte ZAP 100001. Une URL inconnue hors /v1 renvoyait la page HTML
+        // de Symfony, qui expose en APP_ENV=dev la trace et les classes internes.
+        $this->client->request('GET', '/WEB-INF/web.xml');
+
+        self::assertProblem(404, $this->client);
+        $body = (string) $this->client->getResponse()->getContent();
+        self::assertStringNotContainsString('<html', $body);
+        self::assertStringNotContainsString('Symfony', $body);
+        self::assertSame('nosniff', $this->client->getResponse()->headers->get('X-Content-Type-Options'));
+    }
+
+    public function testUnauthorizedResponsesCarrySecurityHeaders(): void
+    {
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', '');
+        $this->client->request('GET', '/v1/greenhouses');
+
+        self::assertResponseStatusCodeSame(401);
+        self::assertSame('nosniff', $this->client->getResponse()->headers->get('X-Content-Type-Options'));
     }
 
     public function testV1ResponsesAnnounceDeprecationAndSuccessor(): void
@@ -267,6 +343,7 @@ final class ApiControllerTest extends WebTestCase
 
         $this->client->request('GET', $base.'/'.$id);
         self::assertResponseIsSuccessful();
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer '.$this->token($this->testSubject, ['ROLE_ACTIONNEUR'], 3600, $actuator->getId()));
         $this->client->jsonRequest('PATCH', $base.'/'.$id, ['status' => 'running']);
         self::assertResponseIsSuccessful();
         $this->client->jsonRequest('PATCH', $base.'/'.$id, ['status' => 'done']);
@@ -281,7 +358,7 @@ final class ApiControllerTest extends WebTestCase
 
     private function greenhouse(): Greenhouse
     {
-        $greenhouse = new Greenhouse('Serre intégration');
+        $greenhouse = new Greenhouse($this->testSubject, 'Serre intégration');
         $this->em->persist($greenhouse);
         $this->em->flush();
         return $greenhouse;
@@ -295,16 +372,6 @@ final class ApiControllerTest extends WebTestCase
         $this->em->persist($sensor);
         $this->em->flush();
         return [$greenhouse, $sensor];
-    }
-
-    private function token(): string
-    {
-        $secret = $_SERVER['JWT_SECRET'] ?? $_ENV['JWT_SECRET'] ?? '';
-        $encode = static fn (string $value): string => rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
-        $header = $encode(json_encode(['alg' => 'HS256', 'typ' => 'JWT'], JSON_THROW_ON_ERROR));
-        $payload = $encode(json_encode(['sub' => 'integration-test', 'roles' => ['ROLE_API'], 'exp' => time() + 3600], JSON_THROW_ON_ERROR));
-        $signature = $encode(hash_hmac('sha256', $header.'.'.$payload, $secret, true));
-        return $header.'.'.$payload.'.'.$signature;
     }
 
     private static function assertProblem(int $status, AbstractBrowser $client): void

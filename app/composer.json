@@ -24,7 +24,8 @@
         "symfony/serializer": "7.4.*",
         "symfony/uid": "7.4.*",
         "symfony/validator": "7.4.*",
-        "symfony/yaml": "7.4.*"
+        "symfony/yaml": "7.4.*",
+        "web-token/jwt-library": "^4.3"
     },
     "config": {
         "allow-plugins": {

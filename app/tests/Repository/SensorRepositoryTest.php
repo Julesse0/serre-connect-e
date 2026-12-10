@@ -13,7 +13,7 @@ class SensorRepositoryTest extends DatabaseTestCase
 {
     private function greenhouseWithSensors(int $count): Greenhouse
     {
-        $greenhouse = new Greenhouse('Serre');
+        $greenhouse = new Greenhouse('test-owner', 'Serre');
         $this->em->persist($greenhouse);
         $this->em->flush();
 
@@ -38,6 +38,6 @@ class SensorRepositoryTest extends DatabaseTestCase
 
         $this->expectException(TooManySensorsException::class);
 
-        self::getContainer()->get(SensorService::class)->create($greenhouse->getId(), SensorType::AirHumidity->value, 'hw-21');
+        self::getContainer()->get(SensorService::class)->create($greenhouse->getId(), $greenhouse->getOwnerId(), SensorType::AirHumidity->value, 'hw-21');
     }
 }

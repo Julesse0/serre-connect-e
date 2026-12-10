@@ -2,7 +2,6 @@
 
 namespace App\Security;
 
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
@@ -12,9 +11,18 @@ use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
 use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPassport;
 use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface;
 
+/**
+ * Resource server : vérifie un jeton Bearer JWT (signature RS256, exp, iss, aud via {@see JwtVerifier})
+ * et place l'identité (`sub`), les droits (`roles`) et l'identité d'actionneur (`device_id`) dans le
+ * contexte de la requête. La suite du code ne lit plus jamais l'identité ailleurs (ni dans le corps,
+ * ni dans un paramètre de chemin).
+ *
+ * Toute exception de vérification (jeton malformé, signature invalide, algorithme refusé, jeton expiré,
+ * mauvais émetteur ou mauvaise audience...) est traduite en 401 `application/problem+json`, jamais en 500.
+ */
 final class JwtAuthenticator extends AbstractAuthenticator implements AuthenticationEntryPointInterface
 {
-    public function __construct(#[Autowire('%env(JWT_SECRET)%')] private readonly string $secret) {}
+    public function __construct(private readonly JwtVerifier $verifier) {}
 
     public function supports(Request $request): ?bool
     {
@@ -24,23 +32,30 @@ final class JwtAuthenticator extends AbstractAuthenticator implements Authentica
     public function authenticate(Request $request): SelfValidatingPassport
     {
         $token = substr((string) $request->headers->get('Authorization'), 7);
-        $parts = explode('.', $token);
-        if (count($parts) !== 3 || $this->secret === '') {
-            throw new AuthenticationException('Jeton Bearer invalide.');
+
+        try {
+            $claims = $this->verifier->verify($token);
+        } catch (\Throwable $exception) {
+            throw new AuthenticationException('Jeton Bearer invalide ou expiré.', previous: $exception);
         }
-        [$header64, $payload64, $signature64] = $parts;
-        $header = json_decode($this->decode($header64), true);
-        $payload = json_decode($this->decode($payload64), true);
-        $signature = $this->decode($signature64);
-        $expected = hash_hmac('sha256', $header64.'.'.$payload64, $this->secret, true);
-        if (!is_array($header) || ($header['alg'] ?? null) !== 'HS256'
-            || !is_array($payload) || !is_string($payload['sub'] ?? null)
-            || !hash_equals($expected, $signature)
-            || !is_numeric($payload['exp'] ?? null) || (int) $payload['exp'] <= time()) {
-            throw new AuthenticationException('Jeton JWT invalide ou expiré.');
+
+        $roles = is_array($claims['roles'] ?? null) ? array_values(array_filter($claims['roles'], 'is_string')) : [];
+        $rawDeviceId = $claims['device_id'] ?? null;
+        $deviceId = null;
+        if ($rawDeviceId !== null) {
+            if ((!is_int($rawDeviceId) && !is_string($rawDeviceId)) || preg_match('/^[1-9]\d*$/D', (string) $rawDeviceId) !== 1) {
+                throw new AuthenticationException('Identité d’actionneur invalide.');
+            }
+            $deviceId = filter_var($rawDeviceId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($deviceId === false) {
+                throw new AuthenticationException('Identité d’actionneur invalide.');
+            }
         }
-        $roles = is_array($payload['roles'] ?? null) ? array_values(array_filter($payload['roles'], 'is_string')) : ['ROLE_API'];
-        return new SelfValidatingPassport(new UserBadge($payload['sub'], fn (string $id) => new ApiUser($id, $roles)));
+        if (in_array('ROLE_ACTIONNEUR', $roles, true) && $deviceId === null) {
+            throw new AuthenticationException('Identité d’actionneur requise.');
+        }
+
+        return new SelfValidatingPassport(new UserBadge($claims['sub'], static fn (string $id) => new ApiUser($id, $roles, $deviceId)));
     }
 
     public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?JsonResponse { return null; }
@@ -53,12 +68,5 @@ final class JwtAuthenticator extends AbstractAuthenticator implements Authentica
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): JsonResponse
     {
         return new JsonResponse(['type'=>'about:blank','title'=>'Unauthorized','status'=>401,'detail'=>'Jeton Bearer invalide ou expiré.','instance'=>$request->getPathInfo()], 401, ['Content-Type'=>'application/problem+json','WWW-Authenticate'=>'Bearer']);
-    }
-
-    private function decode(string $part): string
-    {
-        $decoded = base64_decode(strtr($part, '-_', '+/').str_repeat('=', (4 - strlen($part) % 4) % 4), true);
-        if ($decoded === false) throw new AuthenticationException('Encodage JWT invalide.');
-        return $decoded;
     }
 }
