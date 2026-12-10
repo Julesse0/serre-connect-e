@@ -32,7 +32,7 @@ jobs:
         run: docker compose exec -T web ./vendor/bin/phpunit
       - name: Spectral OpenAPI lint
         run: npx --yes @stoplight/spectral-cli@6.15.0 lint openapi.yaml openapi-v2.yaml clients/openapi.yaml --fail-severity=hint
-      - name: Client TypeScript
+      - name: Client AirQuality
         run: |
           npm ci --prefix clients
           npm test --prefix clients

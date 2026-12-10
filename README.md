@@ -25,7 +25,7 @@ La génération de l'ETag de consigne est centralisée dans `figerContratPivot` 
 
 ## S11 — Client résilient AirQuality
 
-Le dossier [clients/](./clients/) contient un client TypeScript généré depuis le contrat OpenAPI partenaire fourni, avec commandes de lecture paginée, création d'alerte, affichage des erreurs métier, retry sélectif et une démonstration de deux réponses `503` suivies d'un succès. Les prérequis, commandes et limites d'idempotence sont documentés dans [clients/README.md](./clients/README.md).
+Le dossier [clients/](./clients/) contient le client **AirQuality**, généré en TypeScript depuis le contrat OpenAPI partenaire fourni, avec commandes de lecture paginée, création d'alerte, affichage des erreurs métier, retry sélectif et une démonstration de deux réponses `503` suivies d'un succès. Les prérequis, commandes et limites d'idempotence sont documentés dans [clients/README.md](./clients/README.md).
 
 ## Périmètre visé
 

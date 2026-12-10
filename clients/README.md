@@ -1,4 +1,4 @@
-# Client TypeScript résilient — API AirQuality
+# Client AirQuality résilient
 
 Ce client est généré à partir de la copie du contrat partenaire [`openapi.yaml`](./openapi.yaml), fournie pour le TP S11. `src/api.ts` est généré par `openapi-typescript`; les appels et leur typage utilisent `openapi-fetch`. Le code ne dépend pas de l'implémentation serveur.
 
