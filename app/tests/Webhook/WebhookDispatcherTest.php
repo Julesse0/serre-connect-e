@@ -164,6 +164,112 @@ final class WebhookDispatcherTest extends DatabaseTestCase
         self::assertNotNull($this->attempts($delivery)[0]->getError());
     }
 
+    public function testTwoWorkersNeverSendTheSameDelivery(): void
+    {
+        $this->delivery();
+        $calls = 0;
+        $competitor = null;
+        $first = $this->dispatcher(function () use (&$calls, &$competitor) {
+            ++$calls;
+            // Pendant l'envoi du premier worker, un second passe : la livraison est réservée, il ne la voit pas.
+            self::assertSame(0, $competitor->deliverDue(now: $this->t0->modify('+1 second')));
+            return new MockResponse('', ['http_code' => 200]);
+        });
+        $competitor = $this->dispatcher(function () use (&$calls) {
+            ++$calls;
+            return new MockResponse('', ['http_code' => 200]);
+        });
+
+        self::assertSame(1, $first->deliverDue(now: $this->t0));
+        self::assertSame(1, $calls, 'Un seul envoi, malgré deux workers.');
+    }
+
+    public function testAnAbandonedReservationBecomesDueAgain(): void
+    {
+        // Le worker meurt pendant l'envoi : la réservation expire et la livraison est reprise, pas perdue.
+        $delivery = $this->delivery();
+        $crashing = $this->dispatcher(static fn () => throw new \RuntimeException('processus tué'));
+        try {
+            $crashing->deliverDue(now: $this->t0);
+            self::fail('L\'exception inattendue doit remonter.');
+        } catch (\RuntimeException) {
+        }
+
+        $healthy = $this->dispatcher(static fn () => new MockResponse('', ['http_code' => 200]));
+        self::assertSame(0, $healthy->deliverDue(now: $this->t0->modify('+30 seconds')), 'Encore réservée.');
+        self::assertSame(1, $healthy->deliverDue(now: $this->t0->modify('+2 minutes')));
+        $this->em->refresh($delivery);
+        self::assertSame(WebhookDelivery::STATUS_DELIVERED, $delivery->getStatus());
+    }
+
+    public function testAnUnresponsiveSubscriberDoesNotDelayOthersInThePass(): void
+    {
+        [$greenhouse] = $this->greenhouse(1);
+        $dead = $this->subscription($greenhouse, 'https://93.184.216.34/mort', WebhookEventType::values());
+        $alive = $this->subscription($greenhouse, 'https://93.184.216.35/vivant', WebhookEventType::values());
+        for ($i = 0; $i < 5; ++$i) {
+            $this->em->persist(new WebhookDelivery($dead, 'evt_dead'.$i, 'humidity.below_setpoint', '{}', $this->t0));
+        }
+        $good = new WebhookDelivery($alive, 'evt_alive', 'humidity.below_setpoint', '{}', $this->t0->modify('+1 second'));
+        $this->em->persist($good);
+        $this->em->flush();
+
+        $deadCalls = 0;
+        $dispatcher = $this->dispatcher(function (string $method, string $url) use (&$deadCalls) {
+            if (str_contains($url, '/mort')) {
+                ++$deadCalls;
+                return new MockResponse('', ['error' => 'délai dépassé']);
+            }
+            return new MockResponse('', ['http_code' => 200]);
+        });
+
+        $dispatcher->deliverDue(now: $this->t0->modify('+2 seconds'));
+
+        self::assertSame(1, $deadCalls, 'L\'abonné défaillant n\'est tenté qu\'une fois par passe.');
+        $this->em->refresh($good);
+        self::assertSame(WebhookDelivery::STATUS_DELIVERED, $good->getStatus());
+    }
+
+    public function testASubscriptionWithALargeBacklogCannotFillThePass(): void
+    {
+        [$greenhouse] = $this->greenhouse(1);
+        $noisy = $this->subscription($greenhouse, 'https://93.184.216.34/bruyant', WebhookEventType::values());
+        $quiet = $this->subscription($greenhouse, 'https://93.184.216.35/calme', WebhookEventType::values());
+        for ($i = 0; $i < 30; ++$i) {
+            $this->em->persist(new WebhookDelivery($noisy, 'evt_noisy'.$i, 'humidity.below_setpoint', '{}', $this->t0));
+        }
+        $this->em->persist(new WebhookDelivery($quiet, 'evt_quiet', 'humidity.below_setpoint', '{}', $this->t0->modify('+1 minute')));
+        $this->em->flush();
+
+        $urls = [];
+        $dispatcher = $this->dispatcher(function (string $method, string $url) use (&$urls) {
+            $urls[] = $url;
+            return new MockResponse('', ['http_code' => 200]);
+        });
+
+        // Même avec une passe de 12 livraisons, le calme passe malgré les 30 en retard du bruyant.
+        $dispatcher->deliverDue(limit: 12, now: $this->t0->modify('+2 minutes'));
+
+        self::assertContains('https://93.184.216.35/calme', $urls);
+        self::assertSame(WebhookDispatcher::MAX_PER_SUBSCRIPTION_PER_PASS, count(array_filter($urls, static fn ($u) => str_contains($u, 'bruyant'))));
+    }
+
+    public function testEachAttemptIsSignedWithTheTimeOfItsOwnAttempt(): void
+    {
+        $this->delivery();
+        $seen = null;
+        $dispatcher = $this->dispatcher(function (string $method, string $url, array $options) use (&$seen) {
+            $seen = (int) preg_replace('/^.*t=(\d+),.*$/', '$1', $this->headers($options)['webhook-signature']);
+            return new MockResponse('', ['http_code' => 200]);
+        });
+
+        $before = time();
+        $dispatcher->deliverDue();
+
+        self::assertGreaterThanOrEqual($before, $seen);
+        self::assertLessThanOrEqual(time(), $seen);
+    }
+
     public function testDisabledSubscriptionsReceiveNothing(): void
     {
         $delivery = $this->delivery();

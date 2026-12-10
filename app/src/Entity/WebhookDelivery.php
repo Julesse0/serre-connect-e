@@ -71,12 +71,6 @@ class WebhookDelivery
 
     public function getDeliveredAt(): ?\DateTimeImmutable { return $this->deliveredAt; }
 
-    /** Réserve la livraison pour ce worker : un second worker ne la voit plus comme échue. */
-    public function lease(\DateTimeImmutable $until): void
-    {
-        $this->nextAttemptAt = $until;
-    }
-
     public function markDelivered(\DateTimeImmutable $at): void
     {
         ++$this->attempts;
