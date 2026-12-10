@@ -70,7 +70,7 @@ L’outil a été utilisé pour :
   - ZAP : code de sortie 2 avant le correctif, 0 après ; 22 opérations sur 22 couvertes.
   - Gitleaks : aucune fuite restante après traitement.
   - Semgrep : 16 résultats, puis 4 justifiés.
-- Vérifications humaines restant à faire :
+- Vérification humaine : relecture du code et de la démonstration par l'équipe avant la fusion de la PR.
   - `composer update` des 15 paquets signalés, puis `composer audit` (voir `docs/securite.md` §2) ;
   - relancer Semgrep avec la commande exacte du TP (`--config auto`) ;
   - vérifier que le job `security` passe au vert sur GitHub Actions.
@@ -88,5 +88,4 @@ L’outil a été utilisé pour :
   - Node : `node --test` dans `simulateur/` et `recepteur-webhook/`.
   - Spectral sur les trois contrats ; Schemathesis sur les opérations ajoutées ; CI GitHub Actions verte (`test`, `contract`, `security` dont ZAP), `zap-coverage.txt` mis à jour depuis son artefact.
   - Démonstration réelle contre l'API en Docker : simulateur avec coupure réseau et rejeu, webhook livré à la 3e tentative après deux `503` forcés, récepteur refusant corps altéré, rejeu et horodatage périmé.
-- Vérifications humaines restant à faire :
-  - confirmer, avec la fiche du sujet, que la variante A (webhook signé) est bien celle attendue.
+- Vérification humaine : relecture du code et de la démonstration par l'équipe avant la fusion de la PR.
