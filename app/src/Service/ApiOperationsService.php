@@ -2,6 +2,7 @@
 
 namespace App\Service;
 
+use App\Dto\IngestionResult;
 use App\Dto\MeasurementBatchPayload;
 use App\Dto\MeasurementInput;
 use App\Dto\HistoryPage;
@@ -79,7 +80,7 @@ final class ApiOperationsService
         $this->em->flush();
     }
 
-    public function ingestMeasurements(int $greenhouseId, string $ownerId, MeasurementBatchPayload $payload): int
+    public function ingestMeasurements(int $greenhouseId, string $ownerId, MeasurementBatchPayload $payload): IngestionResult
     {
         $inputs = [];
         foreach ($payload->measurements ?? [] as $index => $measurement) {
@@ -94,7 +95,12 @@ final class ApiOperationsService
             }
             $inputs[] = new MeasurementInput((int) $measurement['sensorId'], $value, $date);
         }
-        return $this->measurements->insertBatch($this->greenhouses->get($greenhouseId, $ownerId), $inputs);
+        $greenhouse = $this->greenhouses->get($greenhouseId, $ownerId);
+        // Le serveur reste l'arbitre du temps : l'horodatage de réception vient de son horloge, à la seconde.
+        $receivedAt = new \DateTimeImmutable('@'.time());
+        $accepted = $this->measurements->insertBatch($greenhouse, $inputs, $receivedAt);
+
+        return new IngestionResult($accepted, count($inputs) - $accepted, $receivedAt);
     }
 
     public function latestMeasurements(int $greenhouseId, string $ownerId): array
@@ -208,16 +214,11 @@ final class ApiOperationsService
 
     private function pagination(mixed $rawPage, mixed $rawLimit): array
     {
-        $page = filter_var($rawPage, FILTER_VALIDATE_INT);
-        $limit = filter_var($rawLimit, FILTER_VALIDATE_INT);
-        if ($page === false || $page < 1 || $page > 92233720368547759 || $limit === false || $limit < 1 || $limit > 100) {
-            throw new \InvalidArgumentException('page doit être >= 1 et limit compris entre 1 et 100.');
-        }
-        return [$page, $limit];
+        return Pagination::parse($rawPage, $rawLimit);
     }
 
     private function pageData(array $items, int $page, int $limit, int $total): array
     {
-        return ['items' => $items, 'page' => $page, 'limit' => $limit, 'total' => $total];
+        return Pagination::data($items, $page, $limit, $total);
     }
 }

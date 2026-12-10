@@ -19,11 +19,19 @@ final class ApiUser implements UserInterface
         private readonly string $identifier,
         private readonly array $roles = [],
         private readonly ?int $deviceId = null,
+        private readonly ?int $apiKeyId = null,
+        private readonly ?int $greenhouseId = null,
     ) {}
 
     public function getUserIdentifier(): string { return $this->identifier; }
 
     public function getDeviceId(): ?int { return $this->deviceId; }
+
+    /** Identifiant de la clé d'API de device ayant authentifié la requête (null pour un jeton JWT). */
+    public function getApiKeyId(): ?int { return $this->apiKeyId; }
+
+    /** Serre à laquelle l'identité est bornée (clé d'API de device) ; null pour un jeton JWT, borné par `sub`. */
+    public function getGreenhouseId(): ?int { return $this->greenhouseId; }
 
     public function getRoles(): array { return array_values(array_unique([...$this->roles, 'ROLE_API'])); }
 
