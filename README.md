@@ -23,6 +23,10 @@ Les réponses sous `/v1` annoncent la dépréciation jusqu'au `17 novembre 2027`
 
 La génération de l'ETag de consigne est centralisée dans `figerContratPivot` (voir [ApiController.php](./app/src/Controller/ApiController.php)). Cette décision répond à la note interne **NC-206** ; les arbitrages complets figurent dans [l'ADR de versionnement](./docs/adr/0001-versioning.md).
 
+## S11 — Client résilient AirQuality
+
+Le dossier [clients/](./clients/) contient un client TypeScript généré depuis le contrat OpenAPI partenaire fourni, avec commandes de lecture paginée, création d'alerte, affichage des erreurs métier, retry sélectif et une démonstration de deux réponses `503` suivies d'un succès. Les prérequis, commandes et limites d'idempotence sont documentés dans [clients/README.md](./clients/README.md).
+
 ## Périmètre visé
 
 1. Consulter les dernières mesures disponibles pour une serre.
