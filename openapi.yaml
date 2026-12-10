@@ -13,7 +13,9 @@ info:
     - consulter un **historique agrégé** par heure ou par jour, paginé ;
     - **ingérer des mesures par lots** (jusqu'à 5 000 mesures par requête) ;
     - définir la **consigne d'humidité** d'une serre ;
-    - **déclencher un arrosage manuel** via l'actionneur de la serre.
+    - **déclencher un arrosage manuel** via l'actionneur de la serre ;
+    - **authentifier les devices** par une clé d'API propre à chaque passerelle, révocable ;
+    - **être notifié** par webhook signé (humidité sous la consigne, commandes d'arrosage).
 
     ## Conventions
 
@@ -28,6 +30,8 @@ info:
     ## Authentification
 
     Les endpoints exigent un jeton `Bearer` dans l'en-tête `Authorization`.
+    Une passerelle IoT peut aussi s'authentifier par la clé d'API de son device dans l'en-tête
+    `X-Api-Key`, uniquement pour envoyer des mesures à sa serre (voir « Clés d'API des devices »).
     Les rôles et l'autorisation au niveau objet sont précisés lors de la séance sécurité.
   contact:
     name: Équipe Serre connectée
@@ -55,6 +59,10 @@ tags:
     description: Consigne d'humidité de sol d'une serre.
   - name: Arrosage
     description: Commandes d'arrosage envoyées à l'actionneur.
+  - name: Devices
+    description: Clés d'API des devices (passerelles), hachées côté serveur et révocables.
+  - name: Webhooks
+    description: Abonnements aux notifications signées (HMAC-SHA256) et journal des livraisons.
 
 security:
   - bearerAuth: []
@@ -469,6 +477,21 @@ paths:
 
         Une passerelle qui regroupe 20 capteurs émettant toutes les 30 s envoie
         ainsi 40 mesures par minute dans une seule requête.
+
+        **Authentification d'un device.** La passerelle présente la clé d'API de son device dans
+        `X-Api-Key` ; cette clé n'est valable que pour la serre pour laquelle elle a été créée
+        (une autre serre répond `404`). Une clé absente, inconnue ou révoquée répond `401`.
+
+        **Horodatage.** `measuredAt` est l'horloge du device, conservée telle quelle (ramenée en UTC).
+        Le serveur ajoute son propre horodatage de réception, renvoyé dans `receivedAt`.
+
+        **Rejeu idempotent.** La clé d'unicité est (capteur, `measuredAt`) : une mesure déjà connue est
+        ignorée et comptée dans `duplicates`, sans erreur. Une passerelle qui n'a pas reçu la réponse peut
+        donc renvoyer le même lot sans risque de doublon ; la valeur déjà stockée n'est jamais écrasée.
+        Le traitement est synchrone : la réponse est `201` même lorsque tout le lot était déjà connu.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
       tags: [Mesures]
       requestBody:
         required: true
@@ -488,13 +511,16 @@ paths:
         default:
           $ref: '#/components/responses/Probleme'
         '201':
-          description: Lot enregistré.
+          description: >-
+            Lot traité : `accepted` mesures créées, `duplicates` déjà connues et ignorées.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/BatchResult'
               example:
                 accepted: 2
+                duplicates: 0
+                receivedAt: '2026-10-26T14:30:02Z'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -878,6 +904,281 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
 
+  /greenhouses/{greenhouseId}/device-keys:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+    get:
+      operationId: listDeviceKeys
+      deprecated: true
+      summary: Lister les clés d'API des devices d'une serre
+      description: |
+        Renvoie les clés de la serre, y compris révoquées, avec leur préfixe public pour les reconnaître.
+        La clé complète n'est jamais renvoyée : elle n'est visible qu'à la création.
+      tags: [Devices]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Page de clés.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceKeyPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createDeviceKey
+      deprecated: true
+      summary: Créer une clé d'API pour un device
+      description: |
+        Génère une clé aléatoire de 256 bits pour une passerelle de la serre. **La clé est renvoyée une
+        seule fois**, dans `apiKey` : le serveur n'en conserve qu'une empreinte SHA-256 et ne peut plus
+        la restituer. Elle se présente ensuite dans l'en-tête `X-Api-Key`. Une serre porte au plus 50
+        clés actives.
+      tags: [Devices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceKeyCreate'
+            example:
+              label: Passerelle serre nord
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '201':
+          description: >-
+            Clé créée. `apiKey` n'est affichée que dans cette réponse (`Cache-Control: no-store`).
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceKeyCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /greenhouses/{greenhouseId}/device-keys/{keyId}:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+      - $ref: '#/components/parameters/DeviceKeyId'
+    delete:
+      operationId: revokeDeviceKey
+      deprecated: true
+      summary: Révoquer une clé d'API
+      description: >-
+        Révoque la clé, qui est refusée (`401`) dès la requête suivante. L'opération est idempotente.
+      tags: [Devices]
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '204':
+          description: Clé révoquée.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /greenhouses/{greenhouseId}/webhooks:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+    get:
+      operationId: listWebhooks
+      deprecated: true
+      summary: Lister les webhooks d'une serre
+      description: Renvoie les abonnements actifs de la serre. Le secret de signature n'est jamais renvoyé.
+      tags: [Webhooks]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Page d'abonnements.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createWebhook
+      deprecated: true
+      summary: S'abonner aux événements d'une serre
+      description: |
+        Déclare l'URL qui recevra les événements de la serre par `POST` (voir `webhooks` dans ce contrat
+        pour le format et la signature). L'URL doit être en **https** et ne viser aucune adresse privée,
+        locale ou réservée (anti-SSRF), ce qui est contrôlé à l'inscription puis de nouveau à chaque envoi.
+        Une URL syntaxiquement valide mais refusée par cette politique (adresse privée, hôte qui ne se
+        résout pas, `http`) répond `400`. Le **secret de signature est renvoyé une seule fois**, dans
+        `secret`. Une serre porte au plus 10 abonnements actifs.
+      tags: [Webhooks]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookCreate'
+            example:
+              url: https://example.com/hooks/serre
+              events: [humidity.below_setpoint]
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '201':
+          description: >-
+            Abonnement créé. `secret` n'est affiché que dans cette réponse (`Cache-Control: no-store`).
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /greenhouses/{greenhouseId}/webhooks/{webhookId}:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+      - $ref: '#/components/parameters/WebhookId'
+    delete:
+      operationId: deleteWebhook
+      deprecated: true
+      summary: Supprimer un abonnement webhook
+      description: Désactive l'abonnement ; les livraisons en attente ne sont plus envoyées. Son journal reste consultable par l'exploitation.
+      tags: [Webhooks]
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '204':
+          description: Abonnement supprimé.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /greenhouses/{greenhouseId}/webhooks/{webhookId}/deliveries:
+    parameters:
+      - $ref: '#/components/parameters/GreenhouseId'
+      - $ref: '#/components/parameters/WebhookId'
+    get:
+      operationId: listWebhookDeliveries
+      deprecated: true
+      summary: Journal des livraisons d'un webhook
+      description: |
+        Renvoie les livraisons, les plus récentes d'abord, chacune avec le détail de ses tentatives
+        (code HTTP, erreur, durée). Une livraison en échec est rejouée avec un délai croissant
+        (environ 10 s, 20 s, 40 s, 80 s, 160 s), puis abandonnée après 6 tentatives.
+      tags: [Webhooks]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        default:
+          $ref: '#/components/responses/Probleme'
+        '200':
+          description: Page de livraisons.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveryPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+webhooks:
+  serreEvenement:
+    post:
+      operationId: receiveSerreEvent
+      summary: Événement envoyé à l'URL d'un abonné
+      description: |
+        Requête `POST` émise par l'API vers l'URL déclarée à l'inscription. L'abonné répond `2xx` pour
+        accuser réception ; toute autre réponse, ou une absence de réponse en 5 s, déclenche un nouvel essai.
+        Les redirections ne sont pas suivies.
+
+        **Signature.** `Webhook-Signature: t=<secondes Unix>,v1=<hex>` où `v1` est le HMAC-SHA256, avec le
+        secret de l'abonnement, de la chaîne `<t>.<corps brut>`. Le récepteur doit recalculer la signature
+        sur le **corps brut reçu** (avant tout décodage JSON), la comparer en temps constant, et refuser une
+        requête dont `t` s'écarte de plus de 5 minutes de son horloge (rejeu). Chaque nouvel essai est
+        re-signé avec un nouvel horodatage ; `Webhook-Id` reste identique et sert à dédoublonner.
+      tags: [Webhooks]
+      parameters:
+        - name: Webhook-Signature
+          in: header
+          required: true
+          description: '`t=<horodatage>,v1=<signature hexadécimale>`.'
+          schema:
+            type: string
+        - name: Webhook-Id
+          in: header
+          required: true
+          description: Identifiant de l'événement, identique d'un essai à l'autre.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookEvent'
+            example:
+              id: evt_3f0c1a52-6a52-4d0e-9d5b-1f4f6a8f2b10
+              type: humidity.below_setpoint
+              createdAt: '2026-12-10T10:13:57Z'
+              greenhouseId: 1
+              data:
+                sensorId: 12
+                value: 41.5
+                setpoint: 60.0
+                measuredAt: '2026-12-10T10:14:00Z'
+      responses:
+        '200':
+          description: Événement reçu et vérifié.
+
 components:
   securitySchemes:
     bearerAuth:
@@ -885,6 +1186,13 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Jeton d'accès transmis dans l'en-tête `Authorization`.
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+      description: |
+        Clé d'API d'un device, créée par l'exploitant (`POST /greenhouses/{greenhouseId}/device-keys`).
+        Elle n'autorise que l'envoi de mesures à la serre pour laquelle elle a été créée.
 
   parameters:
     IfNoneMatch:
@@ -911,6 +1219,24 @@ components:
         minimum: 1
         maximum: 2147483647
       example: 1
+    DeviceKeyId:
+      name: keyId
+      in: path
+      required: true
+      description: Identifiant de la clé d'API.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+    WebhookId:
+      name: webhookId
+      in: path
+      required: true
+      description: Identifiant de l'abonnement webhook.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
     Page:
       name: page
       in: query
@@ -1346,12 +1672,20 @@ components:
     BatchResult:
       type: object
       additionalProperties: false
-      required: [accepted]
+      required: [accepted, duplicates, receivedAt]
       properties:
         accepted:
           type: integer
           minimum: 0
-          description: Nombre de mesures enregistrées.
+          description: Nombre de mesures créées.
+        duplicates:
+          type: integer
+          minimum: 0
+          description: Mesures du lot déjà connues (même capteur, même `measuredAt`), ignorées.
+        receivedAt:
+          type: string
+          format: date-time
+          description: Horodatage serveur de réception du lot (UTC).
 
     LatestMeasurement:
       type: object
@@ -1518,4 +1852,251 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/IrrigationCommand'
+      unevaluatedProperties: false
+
+    DeviceKey:
+      type: object
+      # Pas de additionalProperties: false : DeviceKeyCreated le complète avec un champ qui n'existe qu'à la création.
+      required: [id, greenhouseId, label, prefix, createdAt, revokedAt]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          readOnly: true
+        greenhouseId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          readOnly: true
+          description: Serre pour laquelle la clé est valable.
+        label:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Libellé choisi par l'exploitant.
+        prefix:
+          type: string
+          pattern: '^[0-9a-f]{8}$'
+          description: Huit premiers caractères hexadécimaux de la clé, pour la reconnaître sans la révéler.
+        createdAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Date de révocation, ou `null` tant que la clé est active.
+
+    DeviceKeyCreate:
+      type: object
+      additionalProperties: false
+      required: [label]
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Libellé de la passerelle.
+
+    DeviceKeyCreated:
+      allOf:
+        - $ref: '#/components/schemas/DeviceKey'
+        - type: object
+          required: [apiKey]
+          properties:
+            apiKey:
+              type: string
+              pattern: '^dev_[0-9a-f]{8}_[A-Za-z0-9_-]{43}$'
+              description: Clé complète, affichée une seule fois.
+      unevaluatedProperties: false
+
+    DeviceKeyPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/DeviceKey'
+      unevaluatedProperties: false
+
+    WebhookEventType:
+      type: string
+      enum: [humidity.below_setpoint, irrigation.command.created, irrigation.command.status_changed]
+      description: |
+        - `humidity.below_setpoint` : la dernière humidité du sol reçue est sous la consigne de la serre
+          (au plus une alerte par abonné toutes les 15 minutes) ;
+        - `irrigation.command.created` : une commande d'arrosage vient d'être créée ;
+        - `irrigation.command.status_changed` : l'actionneur a fait évoluer l'état d'une commande.
+
+    Webhook:
+      type: object
+      # Pas de additionalProperties: false : WebhookCreated le complète avec un champ qui n'existe qu'à la création.
+      required: [id, greenhouseId, url, events, createdAt]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          readOnly: true
+        greenhouseId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          readOnly: true
+        url:
+          type: string
+          format: uri
+          maxLength: 500
+          description: URL https qui reçoit les événements.
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEventType'
+        createdAt:
+          type: string
+          format: date-time
+
+    WebhookCreate:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 500
+          description: URL https publique ; les adresses privées, locales ou réservées sont refusées.
+        events:
+          type: array
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/WebhookEventType'
+          description: Événements souhaités ; tous si le champ est absent.
+
+    WebhookCreated:
+      allOf:
+        - $ref: '#/components/schemas/Webhook'
+        - type: object
+          required: [secret]
+          properties:
+            secret:
+              type: string
+              pattern: '^whsec_[0-9a-f]{48}$'
+              description: Secret de signature HMAC, affiché une seule fois.
+      unevaluatedProperties: false
+
+    WebhookPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Webhook'
+      unevaluatedProperties: false
+
+    WebhookEvent:
+      type: object
+      additionalProperties: false
+      required: [id, type, createdAt, greenhouseId, data]
+      properties:
+        id:
+          type: string
+          description: Identifiant de l'événement (aussi dans `Webhook-Id`).
+        type:
+          $ref: '#/components/schemas/WebhookEventType'
+        createdAt:
+          type: string
+          format: date-time
+        greenhouseId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        data:
+          type: object
+          description: Détail de l'événement, selon son type.
+          additionalProperties: true
+
+    WebhookDeliveryAttempt:
+      type: object
+      additionalProperties: false
+      required: [attempt, attemptedAt, statusCode, error, durationMs]
+      properties:
+        attempt:
+          type: integer
+          minimum: 1
+        attemptedAt:
+          type: string
+          format: date-time
+        statusCode:
+          type:
+            - integer
+            - 'null'
+          description: Code HTTP reçu, ou `null` en cas d'échec de transport.
+        error:
+          type:
+            - string
+            - 'null'
+          description: Cause courte de l'échec, `null` en cas de succès.
+        durationMs:
+          type: integer
+          minimum: 0
+
+    WebhookDelivery:
+      type: object
+      additionalProperties: false
+      required: [id, eventId, type, status, attemptCount, createdAt, nextAttemptAt, deliveredAt, attempts]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        eventId:
+          type: string
+        type:
+          $ref: '#/components/schemas/WebhookEventType'
+        status:
+          type: string
+          enum: [pending, delivered, failed]
+          description: '`pending` : en attente ou à rejouer ; `delivered` : accusée par un `2xx` ; `failed` : abandonnée.'
+        attemptCount:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        nextAttemptAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Prochaine tentative, uniquement pour une livraison `pending`.
+        deliveredAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        attempts:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookDeliveryAttempt'
+
+    WebhookDeliveryPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/WebhookDelivery'
       unevaluatedProperties: false

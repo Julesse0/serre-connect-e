@@ -13,3 +13,9 @@ negative_data_rejection.expected-statuses = [400, 401, 403, 404, 405, 406, 409, 
 [[operations]]
 include-name = "PUT /greenhouses/{greenhouseId}/humidity-setpoint"
 checks.positive_data_acceptance.expected-statuses = ["2XX", "3XX", "401", "403", "404", "409", "412", "428", "429", "5XX"]
+
+# Un URI valide au sens du schéma peut être refusé à bon droit par la politique anti-SSRF
+# (http, adresse privée, nom d'hôte qui ne se résout pas) : 400 est alors la réponse attendue.
+[[operations]]
+include-name = "POST /greenhouses/{greenhouseId}/webhooks"
+checks.positive_data_acceptance.expected-statuses = ["2XX", "3XX", "400", "401", "403", "404", "409", "429", "5XX"]

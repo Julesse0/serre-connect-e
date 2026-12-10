@@ -113,9 +113,15 @@ class MeasurementRepository extends ServiceEntityRepository
 
     /**
      * Ingestion d'un lot en une seule requête SQL (donc atomique).
+     *
+     * Chaque mesure garde l'horodatage du device (`measured_at`) et reçoit l'horodatage serveur
+     * (`received_at`). La clé (capteur, horodatage device) est unique : une mesure déjà connue, y
+     * compris répétée dans le même lot, est ignorée sans erreur, donc rejouer un lot ne crée rien.
+     *
      * @param list<MeasurementInput> $inputs
+     * @return int nombre de mesures réellement créées (le reste du lot étaient des doublons)
      */
-    public function insertBatch(Greenhouse $greenhouse, array $inputs): int
+    public function insertBatch(Greenhouse $greenhouse, array $inputs, ?\DateTimeImmutable $receivedAt = null): int
     {
         if ($inputs === []) {
             throw new InvalidBatchException('Le lot est vide.');
@@ -145,11 +151,13 @@ class MeasurementRepository extends ServiceEntityRepository
         }
 
         return (int) $this->conn()->executeStatement(
-            'INSERT INTO measurement (sensor_id, greenhouse_id, value, measured_at)
-             SELECT x.sid, :gh, x.val, x.ts
-             FROM unnest(CAST(:s AS integer[]), CAST(:v AS double precision[]), CAST(:t AS timestamp[])) AS x(sid, val, ts)',
+            'INSERT INTO measurement (sensor_id, greenhouse_id, value, measured_at, received_at)
+             SELECT x.sid, :gh, x.val, x.ts, :received
+             FROM unnest(CAST(:s AS integer[]), CAST(:v AS double precision[]), CAST(:t AS timestamp[])) AS x(sid, val, ts)
+             ON CONFLICT (sensor_id, measured_at) DO NOTHING',
             [
                 'gh' => $greenhouse->getId(),
+                'received' => self::toDb($receivedAt ?? new \DateTimeImmutable('now')),
                 's' => '{' . implode(',', $sensors) . '}',
                 'v' => '{' . implode(',', $values) . '}',
                 't' => '{' . implode(',', $times) . '}',

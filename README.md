@@ -49,11 +49,44 @@ bash scripts/seed-zap.sh
 bash scripts/zap-scan.sh   # 0 : rien, 1 : FAIL, 2 : WARN
 ```
 
-`zap-coverage.txt` liste les routes réellement appelées et leurs statuts HTTP : les 22 opérations du contrat sont couvertes, sans aucun 401, 403 ou 429. La limite de débit vaut toujours 60 requêtes par minute par défaut ; `API_RATE_LIMIT` ne sert qu'au scan.
+`zap-coverage.txt` liste les routes réellement appelées et leurs statuts HTTP : les 29 opérations du contrat (22 jusqu'en S10, 7 ajoutées en S12) sont couvertes, sans aucun 401, 403 ou 429. La limite de débit vaut toujours 60 requêtes par minute par défaut ; `API_RATE_LIMIT` ne sert qu'au scan.
 
 ## S11 — Client résilient AirQuality
 
 Le dossier [clients/](./clients/) contient le client **AirQuality**, généré en TypeScript depuis le contrat OpenAPI partenaire fourni, avec commandes de lecture paginée, création d'alerte, affichage des erreurs métier, retry sélectif et une démonstration de deux réponses `503` suivies d'un succès. Les prérequis, commandes et limites d'idempotence sont documentés dans [clients/README.md](./clients/README.md).
+
+## S12 — Devices simulés, ingestion et notifications
+
+Le volet IoT est branché de bout en bout : des devices simulés envoient de la télémétrie, l'API la dédoublonne et notifie les maraîchers par **webhook signé** (variante A du TP). Les arbitrages sont dans l'[ADR 0003](./docs/adr/0003-cles-api-et-webhooks.md).
+
+**Clés d'API par device.** L'exploitant crée une clé par passerelle (`POST /v1/greenhouses/{id}/device-keys`), la liste (`GET`) et la révoque (`DELETE …/{keyId}`). La clé (`dev_…`) est renvoyée **une seule fois** ; la base ne garde que son empreinte SHA-256. Présentée dans `X-Api-Key`, elle n'autorise que l'envoi de mesures à **sa** serre (une autre serre répond `404`, toute autre route `403`) ; absente, inconnue ou révoquée, elle donne `401`. Chaque clé a son propre quota de 60 requêtes par minute.
+
+**Ingestion.** `POST /v1/greenhouses/{id}/measurements` accepte un lot validé par schéma, atomique et plafonné à 5 000 mesures (`413` au-delà). L'horodatage du device (`measuredAt`) est conservé, l'horodatage serveur est ajouté (`received_at`, renvoyé dans `receivedAt`). La clé d'unicité est (capteur, `measuredAt`) : une mesure déjà connue est ignorée et comptée dans `duplicates`, donc rejouer un lot ne crée rien. La réponse est `201` car le traitement est synchrone (un `202` supposerait une file de traitement différé, inutile à ce volume). La lecture agrégée existe déjà : `GET …/measurements/history?granularity=hour|day&from=…&to=…` fait office de `?pas=1h`.
+
+**Simulateur** ([simulateur/](./simulateur/README.md)). N devices créent leur serre, leurs capteurs et leur clé, puis envoient un lot toutes les X secondes. Pendant la coupure réseau, les mesures s'accumulent dans une file locale persistée sur disque, puis sont renvoyées par lots de 500 au retour du réseau ; le rejeu est sans danger grâce au dédoublonnage. Prérequis : Node.js 22, `API_RATE_LIMIT=1000` dans `app/.env.local` (l'approvisionnement fait une centaine d'appels).
+
+```bash
+export SERRE_JWT="$(docker compose exec -T web php bin/console app:dev-jwt:print --raw)"
+node simulateur/index.js --devices 20 --intervalle 5 --coupure 30
+```
+
+**Webhooks signés.** `POST /v1/greenhouses/{id}/webhooks` déclare une URL **https** (adresses privées, locales ou réservées refusées à l'inscription, puis à chaque connexion ; pas de redirection) et renvoie une fois son secret `whsec_…`. Événements : `humidity.below_setpoint` (au plus une alerte toutes les 15 minutes par abonné), `irrigation.command.created` et `irrigation.command.status_changed`. Chaque livraison est enregistrée dans une boîte d'envoi, puis envoyée par le worker avec retries à backoff exponentiel (≈ 10 s à 160 s, 6 tentatives) ; `GET …/webhooks/{id}/deliveries` expose le journal de chaque tentative. Le corps est signé en HMAC-SHA256 sur `horodatage.corps` et envoyé dans `Webhook-Signature: t=…,v1=…` ; le format est décrit dans la section `webhooks` du [contrat](./openapi.yaml).
+
+**Récepteur de test** ([recepteur-webhook/](./recepteur-webhook/README.md)). Il recalcule la signature sur le corps brut, la compare en temps constant, refuse un horodatage de plus de 5 minutes (`400`), un corps altéré (`401`) et un rejeu exact (`409`). Démonstration complète, avec deux échecs `503` volontaires rejoués par l'API :
+
+```bash
+# 1. Démarrer l'API avec, dans app/.env.local : API_RATE_LIMIT=1000 et WEBHOOK_ALLOW_PRIVATE_TARGETS=1 (démo locale uniquement)
+# 2. Créer une serre avec un capteur d'humidité du sol, une consigne, une clé de device et un webhook
+#    vers http://host.docker.internal:4000/webhook ; noter le secret affiché.
+# 3. Récepteur et worker, chacun dans son terminal :
+WEBHOOK_SECRET=whsec_… FAIL_FIRST=2 FORCE_STATUS=503 node recepteur-webhook/index.js
+docker compose --profile webhooks up webhook-worker      # ou : docker compose exec web php bin/console app:webhooks:deliver --loop
+# 4. Envoyer une humidité sous la consigne avec la clé du device : l'alerte est livrée à la 3e tentative.
+```
+
+**Vérifications.** PHPUnit couvre les quatre scénarios exigés (lot valide, lot trop gros, clé absente ou révoquée, rejeu idempotent) dans [`DeviceIngestionTest`](./app/tests/Controller/DeviceIngestionTest.php), ainsi que les webhooks (signature, anti-SSRF, retries, journal, réservation entre workers). Un vecteur de signature fixe est partagé entre PHPUnit et le récepteur Node, qui garantit que les deux langages se comprennent. Les tests Node tournent avec `npm test` dans `simulateur/` et `recepteur-webhook/`. Schemathesis a été relancé sur les opérations ajoutées (2 329 cas, 0 échec) et les jobs `test`, `contract` et `security` de la CI passent au vert.
+
+**Limites.** Le secret d'un webhook est stocké en clair (un HMAC exige de le relire) : à chiffrer hors base en production. La livraison est « au moins une fois » : l'abonné dédoublonne sur `Webhook-Id`. Le scan ZAP de la CI couvre les sept nouvelles opérations (jeu de données de `scripts/seed-zap.sh`) et reste à 0 alerte.
 
 ## Périmètre visé
 

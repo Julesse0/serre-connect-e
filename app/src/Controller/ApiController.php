@@ -22,6 +22,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\PreconditionFailedHttpException;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Attribute\Route;
@@ -45,7 +46,9 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 #[Route('/v1')]
 final class ApiController
 {
-    private const INT_ID_REQUIREMENT = '(?:[1-9]|[1-9]\\d{1,8}|1\\d{9}|20\\d{8}|21[0-3]\\d{7}|214[0-6]\\d{6}|2147[0-3]\\d{5}|21474[0-7]\\d{4}|214748[0-2]\\d{3}|2147483[0-5]\\d{2}|21474836[0-3]\\d|214748364[0-7])';
+    use ApiControllerSupport;
+
+    public const INT_ID_REQUIREMENT = '(?:[1-9]|[1-9]\\d{1,8}|1\\d{9}|20\\d{8}|21[0-3]\\d{7}|214[0-6]\\d{6}|2147[0-3]\\d{5}|21474[0-7]\\d{4}|214748[0-2]\\d{3}|2147483[0-5]\\d{2}|21474836[0-3]\\d|214748364[0-7])';
 
     private const ROLE_EXPLOITANT = 'ROLE_EXPLOITANT';
     private const ROLE_PASSERELLE = 'ROLE_PASSERELLE';
@@ -165,7 +168,16 @@ final class ApiController
     public function ingestMeasurements(int $greenhouseId, #[CurrentUser] ?ApiUser $user, #[MapRequestPayload(acceptFormat: 'json', serializationContext: ['allow_extra_attributes' => false], validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] MeasurementBatchPayload $payload): JsonResponse
     {
         $user = $this->requireRole($user, self::ROLE_PASSERELLE);
-        return $this->json(['accepted' => $this->operations->ingestMeasurements($greenhouseId, $user->getUserIdentifier(), $payload)], Response::HTTP_CREATED);
+        // Une clé d'API de device est liée à une seule serre : une autre serre, même du même maraîcher, reste introuvable (BOLA).
+        if ($user->getGreenhouseId() !== null && $user->getGreenhouseId() !== $greenhouseId) {
+            throw new NotFoundHttpException('Serre introuvable.');
+        }
+        $result = $this->operations->ingestMeasurements($greenhouseId, $user->getUserIdentifier(), $payload);
+        return $this->json([
+            'accepted' => $result->accepted,
+            'duplicates' => $result->duplicates,
+            'receivedAt' => $result->receivedAt->format('Y-m-d\\TH:i:s\\Z'),
+        ], Response::HTTP_CREATED);
     }
 
     #[Route('/greenhouses/{greenhouseId}/measurements/latest', methods: ['GET'], requirements: ['greenhouseId' => self::INT_ID_REQUIREMENT])]
@@ -272,19 +284,6 @@ final class ApiController
         return $this->json($this->command($this->operations->updateCommand($greenhouseId, $user->getUserIdentifier(), $commandId, (string) $payload->status, $this->actuatorDeviceId($user))));
     }
 
-    /**
-     * Niveau fonction (BFLA, API5) : l'identité est déjà authentifiée par le firewall sur /v1 (sinon 401
-     * avant même d'atteindre le contrôleur) ; il reste à vérifier qu'elle porte l'un des rôles exigés par
-     * cette opération, sans quoi l'accès est refusé avec 403, que l'objet visé existe ou non.
-     */
-    private function requireRole(?ApiUser $user, string ...$roles): ApiUser
-    {
-        if ($user === null || !$user->hasAnyRole(...$roles)) {
-            throw new AccessDeniedException('Rôle insuffisant pour cette action.');
-        }
-        return $user;
-    }
-
     private function actuatorDeviceId(ApiUser $user): ?int
     {
         if (!$user->hasAnyRole(self::ROLE_ACTIONNEUR)) {
@@ -333,46 +332,5 @@ final class ApiController
     private function command(IrrigationCommand $command): array
     {
         return ['id' => $command->getId(), 'actuatorId' => $command->getActuator()->getId(), 'status' => $command->getStatus()->value, 'durationSeconds' => $command->getDurationSeconds(), 'requestedAt' => $command->getRequestedAt()->format('Y-m-d\\TH:i:s\\Z')];
-    }
-
-    private function json(array $data, int $status = Response::HTTP_OK): JsonResponse
-    {
-        return new JsonResponse($data, $status, ['Content-Type' => 'application/json']);
-    }
-
-    private function created(array $data, string $location): JsonResponse
-    {
-        return new JsonResponse($data, Response::HTTP_CREATED, ['Content-Type' => 'application/json', 'Location' => $location]);
-    }
-
-    private function page(Request $request, array $data, callable $map): JsonResponse
-    {
-        return $this->json([
-            'items' => array_values(array_map($map, $data['items'])),
-            'page' => $data['page'],
-            'limit' => $data['limit'],
-            'total' => $data['total'],
-            'links' => $this->paginationLinks($request, $data['page'], $data['limit'], $data['total']),
-        ]);
-    }
-
-    private function paginationLinks(Request $request, int $page, int $limit, int $total): array
-    {
-        $query = $request->query->all();
-        $query['limit'] = $limit;
-        $links = ['self' => $this->pageUrl($request->getPathInfo(), $query, $page)];
-        if ($page > 1) {
-            $links['previous'] = $this->pageUrl($request->getPathInfo(), $query, $page - 1);
-        }
-        if ($page * $limit < $total) {
-            $links['next'] = $this->pageUrl($request->getPathInfo(), $query, $page + 1);
-        }
-        return $links;
-    }
-
-    private function pageUrl(string $path, array $query, int $page): string
-    {
-        $query['page'] = $page;
-        return $path.'?'.http_build_query($query, '', '&', PHP_QUERY_RFC3986);
     }
 }

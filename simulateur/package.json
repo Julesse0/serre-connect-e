@@ -1,0 +1,12 @@
+{
+  "name": "simulateur",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Simulateur de devices de serre : relevés périodiques, file locale et mode coupure réseau.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  }
+}

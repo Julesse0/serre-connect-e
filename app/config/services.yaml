@@ -9,6 +9,8 @@
 parameters:
     # Limite de requêtes par minute et par utilisateur (S9). Surchargeable par variable d'environnement.
     env(API_RATE_LIMIT): '60'
+    # S12 : '1' autorise http et les adresses privées pour les webhooks (démo locale uniquement, jamais en production).
+    env(WEBHOOK_ALLOW_PRIVATE_TARGETS): '0'
 
 services:
     # default configuration for services in *this* file
