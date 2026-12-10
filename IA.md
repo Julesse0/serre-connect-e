@@ -86,9 +86,7 @@ L’outil a été utilisé pour :
 - Vérifications réalisées :
   - PHPUnit : suite complète verte (voir le README pour les scénarios) ; un contrôle de mutation (retrait de `ON CONFLICT`) fait bien échouer les tests de rejeu.
   - Node : `node --test` dans `simulateur/` et `recepteur-webhook/`.
-  - Spectral sur les trois contrats ; Schemathesis sur les opérations ajoutées.
+  - Spectral sur les trois contrats ; Schemathesis sur les opérations ajoutées ; CI GitHub Actions verte (`test`, `contract`, `security` dont ZAP), `zap-coverage.txt` mis à jour depuis son artefact.
   - Démonstration réelle contre l'API en Docker : simulateur avec coupure réseau et rejeu, webhook livré à la 3e tentative après deux `503` forcés, récepteur refusant corps altéré, rejeu et horodatage périmé.
 - Vérifications humaines restant à faire :
-  - relancer le scan ZAP complet (`scripts/zap-scan.sh`) et mettre à jour `zap-coverage.txt` ;
-  - vérifier que les jobs `test`, `contract` et `security` passent au vert sur GitHub Actions ;
   - confirmer, avec la fiche du sujet, que la variante A (webhook signé) est bien celle attendue.

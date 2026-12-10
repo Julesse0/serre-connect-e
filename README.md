@@ -49,7 +49,7 @@ bash scripts/seed-zap.sh
 bash scripts/zap-scan.sh   # 0 : rien, 1 : FAIL, 2 : WARN
 ```
 
-`zap-coverage.txt` liste les routes réellement appelées et leurs statuts HTTP : les 22 opérations du contrat sont couvertes, sans aucun 401, 403 ou 429. La limite de débit vaut toujours 60 requêtes par minute par défaut ; `API_RATE_LIMIT` ne sert qu'au scan.
+`zap-coverage.txt` liste les routes réellement appelées et leurs statuts HTTP : les 29 opérations du contrat (22 jusqu'en S10, 7 ajoutées en S12) sont couvertes, sans aucun 401, 403 ou 429. La limite de débit vaut toujours 60 requêtes par minute par défaut ; `API_RATE_LIMIT` ne sert qu'au scan.
 
 ## S11 — Client résilient AirQuality
 
@@ -84,9 +84,9 @@ docker compose --profile webhooks up webhook-worker      # ou : docker compose e
 # 4. Envoyer une humidité sous la consigne avec la clé du device : l'alerte est livrée à la 3e tentative.
 ```
 
-**Vérifications.** PHPUnit couvre les quatre scénarios exigés (lot valide, lot trop gros, clé absente ou révoquée, rejeu idempotent) dans [`DeviceIngestionTest`](./app/tests/Controller/DeviceIngestionTest.php), ainsi que les webhooks (signature, anti-SSRF, retries, journal, réservation entre workers). Un vecteur de signature fixe est partagé entre PHPUnit et le récepteur Node, qui garantit que les deux langages se comprennent. Les tests Node tournent avec `npm test` dans `simulateur/` et `recepteur-webhook/`. Schemathesis a été relancé sur les opérations ajoutées (2 329 cas, 0 échec).
+**Vérifications.** PHPUnit couvre les quatre scénarios exigés (lot valide, lot trop gros, clé absente ou révoquée, rejeu idempotent) dans [`DeviceIngestionTest`](./app/tests/Controller/DeviceIngestionTest.php), ainsi que les webhooks (signature, anti-SSRF, retries, journal, réservation entre workers). Un vecteur de signature fixe est partagé entre PHPUnit et le récepteur Node, qui garantit que les deux langages se comprennent. Les tests Node tournent avec `npm test` dans `simulateur/` et `recepteur-webhook/`. Schemathesis a été relancé sur les opérations ajoutées (2 329 cas, 0 échec) et les jobs `test`, `contract` et `security` de la CI passent au vert.
 
-**Limites.** Le secret d'un webhook est stocké en clair (un HMAC exige de le relire) : à chiffrer hors base en production. La livraison est « au moins une fois » : l'abonné dédoublonne sur `Webhook-Id`. Le scan ZAP de la S10 doit être relancé pour couvrir les sept nouvelles opérations ; son jeu de données (`scripts/seed-zap.sh`) les prévoit déjà.
+**Limites.** Le secret d'un webhook est stocké en clair (un HMAC exige de le relire) : à chiffrer hors base en production. La livraison est « au moins une fois » : l'abonné dédoublonne sur `Webhook-Id`. Le scan ZAP de la CI couvre les sept nouvelles opérations (jeu de données de `scripts/seed-zap.sh`) et reste à 0 alerte.
 
 ## Périmètre visé
 
