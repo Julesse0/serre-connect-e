@@ -51,6 +51,10 @@ bash scripts/zap-scan.sh   # 0 : rien, 1 : FAIL, 2 : WARN
 
 `zap-coverage.txt` liste les routes réellement appelées et leurs statuts HTTP : les 22 opérations du contrat sont couvertes, sans aucun 401, 403 ou 429. La limite de débit vaut toujours 60 requêtes par minute par défaut ; `API_RATE_LIMIT` ne sert qu'au scan.
 
+## S11 — Client résilient AirQuality
+
+Le dossier [clients/](./clients/) contient le client **AirQuality**, généré en TypeScript depuis le contrat OpenAPI partenaire fourni, avec commandes de lecture paginée, création d'alerte, affichage des erreurs métier, retry sélectif et une démonstration de deux réponses `503` suivies d'un succès. Les prérequis, commandes et limites d'idempotence sont documentés dans [clients/README.md](./clients/README.md).
+
 ## Périmètre visé
 
 1. Consulter les dernières mesures disponibles pour une serre.
