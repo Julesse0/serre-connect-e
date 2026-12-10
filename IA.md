@@ -74,3 +74,21 @@ L’outil a été utilisé pour :
   - `composer update` des 15 paquets signalés, puis `composer audit` (voir `docs/securite.md` §2) ;
   - relancer Semgrep avec la commande exacte du TP (`--config auto`) ;
   - vérifier que le job `security` passe au vert sur GitHub Actions.
+
+## Aide S12
+- Outil : Claude Code (Anthropic), modèle Sonnet 5.5.
+- Usage :
+  - **API :** clés d'API par device hachées et révocables (entité, service, authentificateur `X-Api-Key`, routes d'administration, quota par clé) ; ingestion dédoublonnée (contrainte d'unicité, `ON CONFLICT DO NOTHING`, horodatage serveur) ; webhooks signés (abonnements, anti-SSRF, boîte d'envoi, retries avec backoff, journal des tentatives, commande `app:webhooks:deliver`, service Docker optionnel) ; migration.
+  - **Clients Node :** simulateur de devices avec file locale et coupure réseau (`simulateur/`), récepteur de test qui vérifie la signature (`recepteur-webhook/`). Écrits en parallèle par un sous-agent, puis relus.
+  - **Contrat et documentation :** nouvelles opérations, section `webhooks` et schéma de sécurité `X-Api-Key` dans `openapi.yaml`, ADR 0003, `docs/design.md`, section S12 du README, jeu de données et règles du scan ZAP, étapes de CI.
+  - **Diagnostic :** deux défauts de contrat trouvés par Schemathesis (schémas `allOf` incompatibles avec `additionalProperties: false`, refus légitime d'une URL par la politique anti-SSRF) ; un défaut de conception d'une revue de sécurité automatique (réservation de livraison plus courte que la passe, horodatage de signature figé, retard d'un abonné pénalisant les autres), corrigé avec tests.
+- Partie concernée : `app/src/` (Entity, Security, Service, Controller, Webhook, Command, Repository), `app/migrations/`, `app/tests/`, `simulateur/`, `recepteur-webhook/`, `openapi.yaml`, `schemathesis.toml`, `scripts/seed-zap.sh`, `scripts/zap-scan.sh`, `docker-compose.yml`, `.github/workflows/ci.yml`, `docs/`, `README.md` et cette déclaration.
+- Vérifications réalisées :
+  - PHPUnit : suite complète verte (voir le README pour les scénarios) ; un contrôle de mutation (retrait de `ON CONFLICT`) fait bien échouer les tests de rejeu.
+  - Node : `node --test` dans `simulateur/` et `recepteur-webhook/`.
+  - Spectral sur les trois contrats ; Schemathesis sur les opérations ajoutées.
+  - Démonstration réelle contre l'API en Docker : simulateur avec coupure réseau et rejeu, webhook livré à la 3e tentative après deux `503` forcés, récepteur refusant corps altéré, rejeu et horodatage périmé.
+- Vérifications humaines restant à faire :
+  - relancer le scan ZAP complet (`scripts/zap-scan.sh`) et mettre à jour `zap-coverage.txt` ;
+  - vérifier que les jobs `test`, `contract` et `security` passent au vert sur GitHub Actions ;
+  - confirmer, avec la fiche du sujet, que la variante A (webhook signé) est bien celle attendue.

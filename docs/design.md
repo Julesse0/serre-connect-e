@@ -104,7 +104,7 @@ Les trois lignes en gras sont celles qui portent le cœur du sujet :
 
 - **Pas de verbe dans les URI.** « Déclencher un arrosage » devient la création d'une ressource `irrigation-commands`. « Définir la consigne » devient un `PUT` sur la ressource `humidity-setpoint`.
 - **Statuts précis.** `201` + `Location` pour toute création, `200` pour les lectures et les mises à jour qui renvoient la ressource, `413` pour un lot trop gros, `422` pour un corps bien formé mais invalide, `409` pour un conflit d'état.
-- **Idempotence.** `PUT` et `PATCH` (même statut redemandé : sans effet) sont idempotents. `POST` ne l'est pas : si la passerelle rejoue un lot après un timeout, les mesures sont dupliquées. Risque identifié : une contrainte d'unicité `(capteur, measuredAt)` ou un en-tête `Idempotency-Key` sera à trancher à l'implémentation (S4).
+- **Idempotence.** `PUT` et `PATCH` (même statut redemandé : sans effet) sont idempotents. `POST` ne l'est pas en général, **sauf l'ingestion des mesures** : depuis la S12, l'unicité `(capteur, measuredAt)` fait ignorer toute mesure déjà connue (compteur `duplicates`), si bien qu'une passerelle qui rejoue un lot après un timeout ne crée aucun doublon. C'est l'option « contrainte d'unicité » qui avait été identifiée en S4 ; aucun en-tête `Idempotency-Key` n'est nécessaire pour ce cas.
 - **Pagination.** Toutes les listes sont paginées (`page`, `limit` ≤ 100, réponse `{items, page, limit, total}`), sauf `measurements/latest` qui est bornée par construction (20 capteurs par serre au maximum).
 - **Niveau de Richardson : 2.** Ressources distinctes, verbes HTTP et codes de statut utilisés à bon escient. Le niveau 3 (hypermédia) n'est pas visé.
 
@@ -128,7 +128,7 @@ Les trois rôles métier de la table des endpoints (§2) sont portés par le jet
 | Rôle métier | Rôle dans le jeton | Qui | Actions permises |
 |---|---|---|---|
 | maraîcher | `ROLE_EXPLOITANT` | l'application web du propriétaire d'une serre | CRUD des serres, capteurs, actionneurs ; consigne ; déclencher et consulter l'arrosage |
-| passerelle | `ROLE_PASSERELLE` | le boîtier IoT qui relaie les capteurs d'une serre | `POST` des mesures (ingestion), uniquement |
+| passerelle | `ROLE_PASSERELLE` | le boîtier IoT qui relaie les capteurs d'une serre | `POST` des mesures (ingestion), uniquement. Elle s'authentifie par un jeton JWT ou, depuis la S12, par la **clé d'API de son device** (`X-Api-Key`), qui la borne à une seule serre |
 | actionneur | `ROLE_ACTIONNEUR` + `device_id` | une vanne d'arrosage enregistrée | lire ses commandes (`GET`, dont `status=pending`), rendre compte une seule fois d'une transition d'état (`PATCH`) |
 
 Un jeton peut porter plusieurs rôles (un même maraîcher peut aussi exploiter la passerelle de test, par exemple), mais chaque opération n'en exige qu'un sous-ensemble précis — voir la colonne « Rôle autorisé » du §2 et `ApiController` (le docblock de tête de la classe reprend cette matrice).
@@ -138,7 +138,7 @@ Un jeton peut porter plusieurs rôles (un même maraîcher peut aussi exploiter 
 - **Niveau fonction (BFLA, API5)** : avant toute autre chose, chaque route vérifie que l'identité porte l'un des rôles exigés. Une identité authentifiée mais du mauvais rôle (ex. la passerelle qui tente de lister les serres) reçoit **403**, que la ressource visée existe ou non.
 - **Niveau objet (BOLA, API1)** : chaque serre appartient à un maraîcher (`ownerId`, la revendication `sub` de son jeton). Toute route qui reçoit un `{greenhouseId}` — directement ou via une sous-ressource — vérifie cette appartenance et répond **404** sur la serre d'un autre, pour ne pas révéler qu'elle existe. Les listes (`GET /greenhouses`) sont filtrées par propriétaire : un maraîcher ne voit jamais les serres d'un autre, quel que soit le filtre envoyé.
 
-Les jetons d'actionneur portent le `sub` du maraîcher et un `device_id` signé correspondant à une ligne `Actuator` active. Le serveur vérifie cette identité pour la consigne et les commandes; les commandes visibles/modifiables sont limitées à cet actionneur. Une transition de statut déjà appliquée est refusée (`409`), ce qui empêche le rejeu de la même mise à jour. L'exploitant peut révoquer un actionneur; pour le renouveler, il enregistre un nouvel actionneur puis le fournisseur d'identité émet un jeton avec son nouvel identifiant. Les passerelles gardent les opérations d'ingestion limitées à leur rôle et au propriétaire de la serre.
+Les jetons d'actionneur portent le `sub` du maraîcher et un `device_id` signé correspondant à une ligne `Actuator` active. Le serveur vérifie cette identité pour la consigne et les commandes; les commandes visibles/modifiables sont limitées à cet actionneur. Une transition de statut déjà appliquée est refusée (`409`), ce qui empêche le rejeu de la même mise à jour. L'exploitant peut révoquer un actionneur; pour le renouveler, il enregistre un nouvel actionneur puis le fournisseur d'identité émet un jeton avec son nouvel identifiant. Les passerelles gardent les opérations d'ingestion limitées à leur rôle et au propriétaire de la serre ; une passerelle authentifiée par clé d'API l'est en plus à la serre de sa clé (voir l'[ADR 0003](./adr/0003-cles-api-et-webhooks.md)).
 
 ### Vérification du jeton
 

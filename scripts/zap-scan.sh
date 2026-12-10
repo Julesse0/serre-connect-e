@@ -40,6 +40,9 @@ ZAP_AUTH+="$(rule 6 actuatorId REQ_HEADER_STR '%7BactuatorId%7D' 2)"
 # par l'API et sans effet sur les autres routes ; sans lui, PUT /humidity-setpoint
 # ne dépasserait jamais le contrôle de précondition.
 ZAP_AUTH+="$(rule 7 ifMatch REQ_HEADER If-Match '*')"
+# 8 et 9 (S12) : la clé d'API 1 et le webhook 1 créés par scripts/seed-zap.sh.
+ZAP_AUTH+="$(rule 8 keyId REQ_HEADER_STR '%7BkeyId%7D' 1)"
+ZAP_AUTH+="$(rule 9 webhookId REQ_HEADER_STR '%7BwebhookId%7D' 1)"
 
 docker run --rm --network host -v "$PWD":/zap/wrk:rw "$ZAP_IMAGE" zap-api-scan.py \
   -t /zap/wrk/openapi.yaml -f openapi -O http://localhost:3000 \

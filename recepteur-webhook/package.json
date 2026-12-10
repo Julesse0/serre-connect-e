@@ -1,0 +1,12 @@
+{
+  "name": "recepteur-webhook",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Récepteur de test des webhooks signés (HMAC SHA-256) de l'API Serre connectée.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  }
+}

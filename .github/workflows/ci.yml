@@ -36,6 +36,10 @@ jobs:
         run: |
           npm ci --prefix clients
           npm test --prefix clients
+      - name: Simulateur de devices et récepteur de webhooks
+        run: |
+          npm test --prefix simulateur
+          npm test --prefix recepteur-webhook
       - name: Stop services
         if: always()
         run: docker compose down -v

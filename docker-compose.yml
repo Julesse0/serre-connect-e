@@ -11,6 +11,21 @@ services:
       database:
         condition: service_healthy
 
+  # S12 : livre les webhooks en attente (retries, journal). Optionnel :
+  #   docker compose --profile webhooks up -d webhook-worker
+  webhook-worker:
+    profiles: [webhooks]
+    build:
+      context: .
+      dockerfile: docker/apache/Dockerfile
+    command: php bin/console app:webhooks:deliver --loop
+    restart: unless-stopped
+    volumes:
+      - ./app:/var/www/html
+    depends_on:
+      database:
+        condition: service_healthy
+
   database:
     image: postgres:16-alpine
     environment:
