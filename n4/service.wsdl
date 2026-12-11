@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wsdl:definitions
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    xmlns:tns="urn:serre-connectee:arrosage"
+    targetNamespace="urn:serre-connectee:arrosage"
+    name="ArrosageService">
+  <wsdl:types>
+    <xs:schema
+        targetNamespace="urn:serre-connectee:arrosage"
+        elementFormDefault="qualified">
+      <xs:simpleType name="RequestId">
+        <xs:restriction base="xs:string">
+          <xs:pattern value="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"/>
+        </xs:restriction>
+      </xs:simpleType>
+      <xs:simpleType name="DurationSeconds">
+        <xs:restriction base="xs:integer">
+          <xs:minInclusive value="1"/>
+          <xs:maxInclusive value="3600"/>
+        </xs:restriction>
+      </xs:simpleType>
+      <xs:simpleType name="GreenhouseId">
+        <xs:restriction base="xs:positiveInteger">
+          <xs:maxInclusive value="999999999"/>
+        </xs:restriction>
+      </xs:simpleType>
+      <xs:simpleType name="IrrigationStatus">
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="pending"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:element name="DemanderArrosage">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="serreId" type="tns:GreenhouseId" minOccurs="1"/>
+            <xs:element name="dureeSecondes" type="tns:DurationSeconds" minOccurs="1"/>
+            <xs:element name="requestId" type="tns:RequestId" minOccurs="1"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="DemanderArrosageResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="commandeId" type="xs:string" minOccurs="1"/>
+            <xs:element name="actionneurId" type="xs:string" minOccurs="1"/>
+            <xs:element name="etat" type="tns:IrrigationStatus" minOccurs="1"/>
+            <xs:element name="creeLe" type="xs:dateTime" minOccurs="1"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="DemanderArrosageFault">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="code" type="xs:string" minOccurs="1"/>
+            <xs:element name="message" type="xs:string" minOccurs="1"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+    </xs:schema>
+  </wsdl:types>
+
+  <wsdl:message name="DemanderArrosageInput">
+    <wsdl:part name="parameters" element="tns:DemanderArrosage"/>
+  </wsdl:message>
+  <wsdl:message name="DemanderArrosageOutput">
+    <wsdl:part name="parameters" element="tns:DemanderArrosageResponse"/>
+  </wsdl:message>
+  <wsdl:message name="DemanderArrosageFaultMessage">
+    <wsdl:part name="fault" element="tns:DemanderArrosageFault"/>
+  </wsdl:message>
+
+  <wsdl:portType name="ArrosagePortType">
+    <wsdl:operation name="DemanderArrosage">
+      <wsdl:input message="tns:DemanderArrosageInput"/>
+      <wsdl:output message="tns:DemanderArrosageOutput"/>
+      <wsdl:fault name="DemanderArrosageFault" message="tns:DemanderArrosageFaultMessage"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="ArrosageDocumentLiteralBinding" type="tns:ArrosagePortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="DemanderArrosage">
+      <soap:operation soapAction="urn:serre-connectee:arrosage/DemanderArrosage" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="DemanderArrosageFault"><soap:fault name="DemanderArrosageFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="ArrosageService">
+    <wsdl:port name="ArrosagePort" binding="tns:ArrosageDocumentLiteralBinding">
+      <soap:address location="http://localhost:8000/ws/arrosage"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>
