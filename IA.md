@@ -55,3 +55,8 @@ L’outil a été utilisé pour :
 - Validation finale : PHPUnit complet vert (79 tests, 327 assertions).
 - Vérification des journaux pendant PHPUnit : refus `401`, `403` et `429` émis avec route et identifiant de requête; utilisateur anonyme ou identifiant haché, sans jeton brut visible.
 - T1 reste couvert par les contrôles d'accès objet S8; T2 et T3 sont traitées en S9. Le rate limiting HTTP ne remplace pas un quota métier d'arrosage par serre.
+
+## Aide pour la cartographie SOA
+- Outil : assistant IA utilisant Copilot SDK dans VS Code en s'inspirant des templates du cours
+- Usage : analyse du projet de serre connectée et 1ère rédaction des hypothèses, capacités métier, services candidats et écartés, ainsi que du choix et des opérations envisagées pour le prototype SOAP.
+- Partie concernée : une première version de `n4/cartographie.md`. Les choix et hypothèses ont été relu par moi même (Jules en accord avec l'exmple dans le cours) et valider par le groupe avant remise.

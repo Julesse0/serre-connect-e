@@ -18,7 +18,7 @@ Générée avec Redoc dans [`docs/index.html`](index.html) :
 npx @redocly/cli@1.34.5 build-docs openapi.yaml -o docs/index.html
 ```
 
-Elle peut aussi être publiée sur GitHub Pages par le workflow [`openapi.yml`](../.github/workflows/openapi.yml) après validation sur `main`. Le job de publication est opt-in : définissez la variable de dépôt `ENABLE_GITHUB_PAGES` à `true` dans Settings → Secrets and variables → Actions → Variables. GitHub Pages doit être activé et le plan doit autoriser la publication pour la visibilité du dépôt; sinon le job reste ignoré et le lint OpenAPI continue de s'exécuter.
+Elle est publiée sur GitHub Pages par le workflow [`openapi.yml`](../.github/workflows/openapi.yml) après validation lors d'un push sur `main` portant sur les fichiers surveillés. GitHub Pages doit être configuré avec GitHub Actions comme source et le plan doit autoriser la publication pour la visibilité du dépôt ; sinon le job de publication échouera.
 
 ## Mock
 
