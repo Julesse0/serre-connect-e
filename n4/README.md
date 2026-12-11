@@ -75,3 +75,34 @@ commentaires et champs XML hors du format du contrat.
 `12345` : réponse SOAP non obtenue dans cet environnement (connexion réinitialisée, HTTP 000).
 `abc` : réponse SOAP non obtenue non plus ; le serveur n'a donc pas pu être observé avec cette entrée.
 Conclusion : le WSDL déclare `xs:unsignedLong`, mais cette tentative ne permet pas de confirmer son application côté serveur.
+
+# TP S15 — Architecture logique, fiches de service, conditions de succès
+
+| Livrable | Contenu |
+|---|---|
+| [`architecture-logique.md`](architecture-logique.md) | Diagramme Mermaid (consommateurs, API gateway, couches processus/tâche, métier et utilitaire, API Symfony encapsulée en pointillés), les 2 flux principaux (remontée des mesures, arrosage manuel), l'analyse de dépendances (Parc de serres) et la trajectoire en 6 étapes |
+| [`fiches/arrosage.md`](fiches/arrosage.md) | Le service exposé en S14, aligné sur `service.wsdl` et `server.py` |
+| [`fiches/parc-de-serres.md`](fiches/parc-de-serres.md) | Le service métier source de vérité de la donnée de référence « serre et propriétaire » |
+| [`fiches/observations.md`](fiches/observations.md) | Ingestion des mesures, dimensionnée sur 20 capteurs × 1 mesure toutes les 30 s |
+| [`conditions-succes.md`](conditions-succes.md) | Les 3 risques propres au projet et les exigences d'entrée (sponsor, données de référence, gouvernance) |
+
+Les fiches suivent les mêmes rubriques :
+- identité, rôle, source de vérité et propriétaire (désigné par son rôle) ;
+- consommateurs, contrat, niveau de service chiffré et sécurité ;
+- dépendances, erreurs et rejeu, versioning, supervision.
+
+## Relecture de cohérence
+
+- **Cartographie → architecture.** Les 6 services de la cartographie figurent dans le diagramme :
+  - Parc de serres, Équipements, Observations, Consigne d'humidité et Arrosage, en couche métier ;
+  - Analyse des conditions, en couche tâche.
+
+  Les 3 services utilitaires (Identité et jetons, Notification, Journal de sécurité) sont ajoutés, car ils existent déjà dans l'API Symfony (S8, S9 et S12).
+- **Fiche Arrosage → WSDL.** Les éléments suivants sont identiques dans la fiche et dans `service.wsdl` :
+  - le namespace `urn:serre-connectee:arrosage`, l'adresse `http://localhost:8000/ws/arrosage`, l'opération `DemanderArrosage` et son `soapAction` ;
+  - les bornes de `serreId` (1 à 999 999 999), de `dureeSecondes` (1 à 3 600) et le motif UUID de `requestId` ;
+  - la sortie (`commandeId`, `actionneurId`, `etat=pending`, `creeLe`) et la faute `DemanderArrosageFault` (`code`, `message`).
+
+  Les codes de faute listés sont ceux que `server.py` renvoie réellement.
+- **Écart relevé et traité.** La cartographie (§5, rédigée avant S14) annonçait les fautes `SerreIntrouvable`, `AccesRefuse`, `ActionneurIndisponible` et `ServiceIndisponible`, ainsi que les opérations `ConsulterArrosage` et `SignalerExecution`. Le WSDL 1.0 ne les contient pas. La fiche les classe comme « prévues en 1.1 », sans rupture de contrat. Cet écart est aussi le risque 3 de `conditions-succes.md`.
+- **Fiches Parc de serres et Observations → contrat.** Ces deux services n'ont pas de WSDL : ils sont encapsulés derrière les routes REST de `openapi.yaml`. Leurs codes d'erreur (400, 401, 403, 404, 413, 429) et leurs limites viennent du code : 50 éléments par page par défaut et 100 au maximum, 5 000 mesures par lot, 50 clés d'API par serre.

@@ -94,3 +94,17 @@ L’outil a été utilisé pour :
   - Spectral sur les trois contrats ; Schemathesis sur les opérations ajoutées ; CI GitHub Actions verte (`test`, `contract`, `security` dont ZAP), `zap-coverage.txt` mis à jour depuis son artefact.
   - Démonstration réelle contre l'API en Docker : simulateur avec coupure réseau et rejeu, webhook livré à la 3e tentative après deux `503` forcés, récepteur refusant corps altéré, rejeu et horodatage périmé.
 - Vérification humaine : relecture du code et de la démonstration par l'équipe avant la fusion de la PR.
+
+## Aide S15 (mini-projet SOA, individuel)
+- Outil : Claude (Anthropic), modèle Claude Opus 5.5.
+- Usage :
+  - **Analyse :** lecture de la cartographie S13, du WSDL et du serveur S14, et du code de l'API (entités, services, limites, événements webhook) pour remplir les fiches avec des valeurs réelles.
+  - **Rédaction :** diagramme d'architecture logique et ses deux flux, analyse de dépendances, trajectoire, trois fiches de service, conditions de succès.
+  - **Relecture :** relecture de cohérence cartographie / architecture / WSDL ; l'écart entre les fautes annoncées en S13 et le WSDL 1.0 a été relevé.
+- Partie concernée : `n4/architecture-logique.md`, `n4/fiches/`, `n4/conditions-succes.md`, section S15 de `n4/README.md`.
+- Vérifications réalisées :
+  - diagramme Mermaid rendu avec `mermaid-cli` ;
+  - chaque valeur citée du code (codes HTTP, limites, événements, fautes SOAP) vérifiée dans les sources.
+- Vérification humaine :
+  - les niveaux de service (disponibilité, temps de réponse, délais de support) sont des engagements proposés, à valider par l'auteur ;
+  - les rubriques des fiches sont à aligner sur le gabarit de la ressource « Sujet mini-projet SOA », que je n'avais pas sous la main.
