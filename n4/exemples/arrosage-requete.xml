@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
+               xmlns:tns="urn:serre-connectee:arrosage">
+  <soap:Body>
+    <tns:DemanderArrosage>
+      <tns:serreId>42</tns:serreId>
+      <tns:dureeSecondes>60</tns:dureeSecondes>
+      <tns:requestId>123e4567-e89b-42d3-a456-426614174000</tns:requestId>
+    </tns:DemanderArrosage>
+  </soap:Body>
+</soap:Envelope>

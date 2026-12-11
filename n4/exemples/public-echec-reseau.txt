@@ -1,0 +1,9 @@
+Tentatives depuis l'environnement de travail :
+POST https://www.dataaccess.com/webservicesserver/NumberConversion.wso
+Valeurs envoye : 12345 et abc (dans deux requetes distinctes).
+curl --http1.1 : erreur 56, "Recv failure: Connection reset by peer"
+HTTP 000 pour les deux tentatives : aucune reponse HTTP SOAP recue.
+
+Le WSDL en GET a pu etre consulte. Ce fichier consigne l'echec de transport,
+pas une reponse du service. Rejouer les scripts commande-public*.sh depuis un
+reseau autorisant les POST vers dataaccess.com pour obtenir les vraies reponses.
