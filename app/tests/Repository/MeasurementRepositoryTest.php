@@ -149,8 +149,8 @@ class MeasurementRepositoryTest extends DatabaseTestCase
         [$gh, $s] = $this->greenhouse();
         $this->em->getConnection()->executeStatement(
             sprintf(
-                "INSERT INTO measurement (sensor_id, greenhouse_id, value, measured_at)
-                 SELECT %d, %d, 40 + random() * 20, TIMESTAMP '2026-09-01 00:00:00' + i * INTERVAL '30 seconds'
+                "INSERT INTO measurement (sensor_id, greenhouse_id, value, measured_at, received_at)
+                 SELECT %d, %d, 40 + random() * 20, TIMESTAMP '2026-09-01 00:00:00' + i * INTERVAL '30 seconds', now()
                  FROM generate_series(0, 99999) AS i",
                 $s[2]->getId(),
                 $gh->getId()

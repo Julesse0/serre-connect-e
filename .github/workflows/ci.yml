@@ -12,8 +12,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
       - name: Prepare local environment
@@ -31,7 +31,15 @@ jobs:
       - name: PHPUnit
         run: docker compose exec -T web ./vendor/bin/phpunit
       - name: Spectral OpenAPI lint
-        run: npx --yes @stoplight/spectral-cli@6.15.0 lint openapi.yaml openapi-v2.yaml --fail-severity=hint
+        run: npx --yes @stoplight/spectral-cli@6.15.0 lint openapi.yaml openapi-v2.yaml clients/openapi.yaml --fail-severity=hint
+      - name: Client AirQuality
+        run: |
+          npm ci --prefix clients
+          npm test --prefix clients
+      - name: Simulateur de devices et récepteur de webhooks
+        run: |
+          npm test --prefix simulateur
+          npm test --prefix recepteur-webhook
       - name: Stop services
         if: always()
         run: docker compose down -v
@@ -39,7 +47,7 @@ jobs:
   contract:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Prepare local environment
         run: |
           cp app/.env.example app/.env
@@ -55,12 +63,88 @@ jobs:
       - name: Run Schemathesis
         run: |
           TOKEN="$(docker compose exec -T web php bin/console app:dev-jwt:print --raw)"
+          # La console tourne en root : elle crée var/jwt (0700) et la clé (0600) en root,
+          # illisibles pour Apache (www-data), qui refuserait alors tous les jetons (401).
+          docker compose exec -T web chown -R www-data:www-data var/jwt
           docker run --rm --network host \
             -v "$PWD:/specs" \
             ghcr.io/schemathesis/schemathesis:stable \
             --config-file /specs/schemathesis.toml run /specs/openapi.yaml --url http://localhost:3000/v1 \
             --checks all --exclude-checks ensure_resource_availability \
             -H "Authorization: Bearer $TOKEN"
+      - name: Stop services
+        if: always()
+        run: docker compose down -v
+
+  # S10 : contrôles de sécurité à chaque push. Toutes les étapes s'exécutent même si
+  # une précédente échoue (!cancelled()), pour voir les trois résultats d'un coup.
+  security:
+    runs-on: ubuntu-latest
+    # Gitleaks lit la liste des commits de la pull request via l'API GitHub : le jeton du
+    # workflow, limité à contents: read au niveau global, doit aussi pouvoir lire les PR.
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # Gitleaks parcourt tout l'historique
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+      - name: SCA — composer audit
+        working-directory: app
+        run: composer audit --locked --no-interaction
+      - name: Secrets — Gitleaks
+        if: ${{ !cancelled() }}
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
+      - name: Prepare local environment
+        if: ${{ !cancelled() }}
+        run: |
+          cp app/.env.example app/.env
+          cp app/.env.example app/.env.local
+          # Le scan envoie des milliers de requêtes avec un seul jeton : la limite de
+          # débit de S9 (60/min, testée par PHPUnit) est relevée pour ce job seulement.
+          echo 'API_RATE_LIMIT=100000' >> app/.env.local
+      - name: Start API and database
+        if: ${{ !cancelled() }}
+        run: docker compose up -d --build
+      - name: Install dependencies
+        if: ${{ !cancelled() }}
+        run: docker compose exec -T web composer install --no-interaction --prefer-dist
+      - name: Apply database migrations
+        if: ${{ !cancelled() }}
+        run: docker compose exec -T web php bin/console doctrine:migrations:migrate --no-interaction
+      - name: Wait for API
+        if: ${{ !cancelled() }}
+        run: curl --retry 10 --retry-connrefused --retry-delay 2 --fail http://localhost:3000/health/live
+      - name: DAST — scan ZAP de l'API
+        if: ${{ !cancelled() }}
+        run: |
+          chmod 777 . # le conteneur ZAP écrit le rapport dans le dossier monté
+          # Les rapports versionnés appartiennent à l'utilisateur du runner : le conteneur ZAP
+          # ne peut pas les écraser (Permission denied, code 3). On les supprime avant le scan.
+          rm -f zap-report.html zap-report.json zap-coverage.txt
+          export TOKEN="$(docker compose exec -T web php bin/console app:dev-jwt:print --raw)"
+          # La console tourne en root : elle crée var/jwt (0700) et la clé (0600) en root,
+          # illisibles pour Apache (www-data), qui refuserait alors tous les jetons (401).
+          docker compose exec -T web chown -R www-data:www-data var/jwt
+          bash scripts/seed-zap.sh
+          bash scripts/zap-scan.sh
+      - name: Publier le rapport ZAP
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: zap-report
+          path: |
+            zap-report.html
+            zap-report.json
+            zap-coverage.txt
+          if-no-files-found: warn
       - name: Stop services
         if: always()
         run: docker compose down -v

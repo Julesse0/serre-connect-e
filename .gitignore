@@ -1,3 +1,8 @@
 .env
 /schema-coverage.html
 /soa/
+
+# Sorties de travail du scan ZAP (S10) : le livrable est zap-report.html
+zap.out
+zap-report.json
+__pycache__/

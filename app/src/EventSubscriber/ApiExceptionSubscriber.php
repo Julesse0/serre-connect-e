@@ -35,13 +35,35 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface
 
     public function onResponse(ResponseEvent $event): void
     {
+        if (!$event->isMainRequest()) {
+            return;
+        }
         $request = $event->getRequest();
+        if (self::isDebugToolPath($request->getPathInfo())) {
+            return;
+        }
+
+        $response = $event->getResponse();
+        // S10 (alertes ZAP 10021 et 10037) : en-têtes de sécurité d'une API JSON
+        // (OWASP REST Security Cheat Sheet) et suppression de la signature PHP.
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('X-Frame-Options', 'DENY');
+        $response->headers->set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+        $response->headers->set('Referrer-Policy', 'no-referrer');
+        // Alerte ZAP 90004 (ZAP 2.17) : les réponses ne peuvent pas être chargées par une autre
+        // origine en mode no-cors (<img>, <script>). Les appels fetch du front, en CORS, ne sont
+        // pas concernés.
+        $response->headers->set('Cross-Origin-Resource-Policy', 'same-origin');
+        $response->headers->remove('X-Powered-By');
+        if (\PHP_SAPI !== 'cli' && !headers_sent()) {
+            header_remove('X-Powered-By');
+        }
+
         if (!str_starts_with($request->getPathInfo(), '/v1/')) {
             return;
         }
 
         $successor = preg_replace('#^/v1(?=/|$)#', '/v2', $request->getPathInfo());
-        $response = $event->getResponse();
         $response->headers->set('Deprecation', '@1794873600');
         $response->headers->set('Sunset', 'Wed, 17 Nov 2027 00:00:00 GMT');
         $response->headers->set('Link', sprintf('<%s>; rel="successor-version"', $successor));
@@ -50,7 +72,11 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface
     public function onException(ExceptionEvent $event): void
     {
         $request = $event->getRequest();
-        if (!str_starts_with($request->getPathInfo(), '/v1')) {
+        // S10 (alerte ZAP 100001) : toute erreur, y compris hors /v1 (URL inconnue,
+        // sondes /WEB-INF, /.env...), répond en application/problem+json. Avant, ces
+        // chemins recevaient la page HTML de Symfony qui, en APP_ENV=dev, expose la
+        // trace et les classes internes du framework.
+        if (self::isDebugToolPath($request->getPathInfo())) {
             return;
         }
 
@@ -154,6 +180,12 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface
         $event->setResponse(new JsonResponse($body, $status, $headers));
     }
 
+
+    /** Outils de développement Symfony (profiler, barre de debug, aperçu des erreurs). */
+    private static function isDebugToolPath(string $path): bool
+    {
+        return (bool) preg_match('#^/(_profiler|_wdt|_error)(/|$)#', $path);
+    }
 
     private function isBatchTooLargeValidation(\Throwable $exception): bool
     {

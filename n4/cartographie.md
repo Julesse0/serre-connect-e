@@ -38,7 +38,7 @@ Les capacités ci-dessous décrivent ce que fait l'activité, indépendamment de
 - Contrôler le rattachement à la serre et l'horodatage.
 - Enregistrer les mesures validées pour les exploiter ensuite.
 
-**Portage actuel :** envoi par la passerelle IoT, puis ingestion et stockage via l'API Symfony et la base *(voir contrat existant)*. **Irritants :** le volume impose des envois groupés, et un renvoi après coupure réseau peut créer des doublons.
+**Portage actuel :** envoi par la passerelle IoT ou le simulateur, puis ingestion et stockage via l'API Symfony et la base *(voir contrat existant)*. **Irritants :** le volume impose des envois groupés et une coupure réseau nécessite de rejouer les mesures. L'API dédoublonne les mesures reçues pour un même capteur et un même horodatage.
 
 ### C4 — Suivre les conditions de culture
 

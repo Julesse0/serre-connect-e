@@ -1,0 +1,20 @@
+$ curl -si http://localhost:3000/v1/greenhouses -H "Authorization: Bearer $TOKEN"   (en-têtes)
+HTTP/1.1 200 OK
+X-Powered-By: PHP/8.4.28
+Content-Type: application/json
+
+$ curl -si http://localhost:3000/WEB-INF/web.xml
+HTTP/1.1 404 Not Found
+X-Powered-By: PHP/8.4.28
+Content-Type: text/html; charset=UTF-8
+  classe exposée : App\EventSubscriber\ApiSecuritySubscriber
+  classe exposée : App\Kernel
+  classe exposée : App\\EventSubscriber\\ApiSecuritySubscriber
+  classe exposée : Symfony\Bridge\Doctrine\Middleware\IdleConnection\Listener
+<!-- No route found for &quot;GET http://localhost:3000/WEB-INF/web.xml&quot; (404 Not Found) -->
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="robots" content="noindex,
+

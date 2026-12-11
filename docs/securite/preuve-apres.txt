@@ -1,0 +1,13 @@
+$ curl -si http://localhost:3000/v1/greenhouses -H "Authorization: Bearer $TOKEN"   (en-têtes)
+HTTP/1.1 200 OK
+Content-Type: application/json
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
+Referrer-Policy: no-referrer
+
+$ curl -si http://localhost:3000/WEB-INF/web.xml
+HTTP/1.1 404 Not Found
+Content-Type: application/problem+json
+{"type":"https:\/\/serre-connectee.example\/problems\/not-found","title":"Not Found","status":404,"detail":"La ressource demand\u00e9e est introuvable.","instance":"\/WEB-INF\/web.xml"}
+

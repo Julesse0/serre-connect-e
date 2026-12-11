@@ -1,0 +1,25 @@
+{
+  "name": "airquality-resilient-client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "openapi-typescript openapi.yaml -o src/api.ts",
+    "build": "npm run generate && tsc",
+    "stations": "node dist/cli.js stations",
+    "seuils": "node dist/cli.js seuils",
+    "creer-alerte": "node dist/cli.js creer-alerte",
+    "erreur-metier": "node dist/cli.js erreur-metier",
+    "demo:retry": "node dist/retry-demo.js",
+    "test": "npm run build && node --test dist/retry.test.js",
+    "mock": "npx --yes @stoplight/prism-cli@5.14.2 mock openapi.yaml -p 4010"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.14.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "openapi-typescript": "^7.6.1",
+    "typescript": "~5.9.3"
+  }
+}

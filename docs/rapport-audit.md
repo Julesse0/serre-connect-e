@@ -1,5 +1,16 @@
 ﻿# Rapport d'audit — Juice Shop
 
+## Synthèse
+
+| Élément | Résultat |
+|---|---|
+| Cible | OWASP Juice Shop `20.4.0-SNAPSHOT`, image `bkimminich/juice-shop@sha256:adaf6a6c…`, lancée sur `127.0.0.1:3001` uniquement |
+| Méthode | Boîte noire : documentation exposée, trafic, requêtes HTTP locales, deux comptes de test ordinaires |
+| Inventaire | 19 endpoints relevés (§Inventaire), chacun avec ses risques plausibles |
+| Vulnérabilités prouvées | **2**, toutes deux de criticité **9/9** : BOLA-01 (API1, panier d'un autre client lisible et vidable) et BFLA-01 (API5 + API3, liste complète des comptes avec rôles et e-mails pour un simple client) |
+| Cause commune | Autorisation réduite à « authentifié = autorisé » : ni l'appartenance de l'objet ni le rôle ne sont vérifiés côté serveur |
+| Correctifs | Recommandés pour Juice Shop (cible volontairement vulnérable, non modifiable en boîte noire) et **appliqués à notre API** pour la même classe de faille, avec preuve avant / après (§Correctifs) |
+
 ## Périmètre et méthode
 
 ### Cible
@@ -54,7 +65,11 @@ La cible a répondu sur `localhost`; les routes ci-dessous ont été relevées d
 
 ## Limites
 
-Les chemins ci-dessus ont été interrogés uniquement sur `localhost`; les méthodes et rôles non exercés sont indiqués comme hypothèses. La page `/api-docs` présente le contrat B2B mais ne couvre pas l'ensemble de l'API. Compléter l'inventaire avec le trafic de navigation et les autres chemins visibles dans les documents exposés. Ne pas déduire qu'un endpoint est absent parce qu'il n'apparaît pas dans une documentation incomplète. Les réponses HTTP 500 obtenues sur certains chemins devinés ne sont pas comptées comme endpoints confirmés.
+- **Inventaire :** les chemins ont été interrogés uniquement sur `localhost`. Les méthodes et rôles non exercés sont indiqués comme hypothèses. `/api-docs` ne décrit que l'API B2B, et l'inventaire reste à compléter avec le trafic de navigation : ne pas conclure qu'un endpoint est absent parce qu'une documentation incomplète ne le mentionne pas. Les réponses 500 sur des chemins devinés ne sont pas comptées comme endpoints confirmés.
+- **Preuves :** seules les deux vulnérabilités reproduites à chaque essai sont retenues. L'ajout d'article dans le panier d'un autre client, reproduit une seule fois, est écarté (voir BOLA-01). Les hypothèses API2, API3, API4, API8 et API9 de l'inventaire ne sont ni confirmées ni infirmées.
+- **Correctifs :** Juice Shop est une cible pédagogique volontairement vulnérable, auditée en boîte noire. Ses correctifs restent des recommandations : aucune preuve « après » ne peut être produite sur la cible elle-même. La preuve avant / après porte donc sur la même classe de faille dans notre API (§Correctifs).
+- **Version :** tag `latest` (`20.4.0-SNAPSHOT`), une version de développement. Les résultats valent pour le digest relevé au §Cible.
+- **Hors périmètre :** les défis Web3 et chatbot (services externes non configurés), ainsi que tout scan automatisé de la cible.
 
 ## Preuves de concept (S8)
 
@@ -126,3 +141,14 @@ GET /api/Users/  (Authorization: Bearer <jeton d'un compte "customer" tout juste
 ```
 
 **Correctif recommandé** : exiger un rôle `admin` (ou un scope dédié) avant de renvoyer la liste complète des comptes ; à défaut, appliquer le principe de minimisation (API3) en ne renvoyant jamais `role` ni `email` à un compte sans privilège. Plus largement, toute route `/api/*` auto-générée doit être explicitement passée en revue et fermée par défaut (*deny by default*), pas seulement protégée par « authentifié = autorisé ».
+
+## Correctifs et preuve avant / après
+
+Juice Shop ne peut pas être corrigé dans le cadre d'un audit en boîte noire : les correctifs ci-dessus sont des recommandations pour son éditeur. Les deux mêmes classes de faille existaient dans notre API avant S8, et la menace M1 du threat model l'avait anticipé. Elles y ont été corrigées en S8 et S9, et la preuve ci-dessous rejoue la même attaque sur les deux versions, sur `localhost` :
+
+| Faille | Attaque rejouée sur notre API | Avant S8 (commit `323bce1`) | Après S8/S9 | Correctif | Tests |
+|---|---|---|---|---|---|
+| BOLA (API1), comme BOLA-01 | Le maraîcher Bob lit `GET /v1/greenhouses/1`, serre d'Alice | **200**, serre renvoyée | **404** | Propriétaire de chaque serre (`Greenhouse::ownerId`) comparé au `sub` du jeton dans `GreenhouseService::get()`, appelé par toutes les routes `/greenhouses/{id}/...` | `testReadingAnotherOwnersGreenhouseIsNotFound`, `testWritingAnotherOwnersGreenhouseIsNotFound`, `testDeletingAnotherOwnersGreenhouseIsNotFound`, `testNestedResourceOfAnotherOwnerIsNotFound` |
+| BFLA (API5), comme BFLA-01 | Un jeton d'objet connecté (passerelle IoT) appelle `DELETE /v1/greenhouses/1` | **204**, serre supprimée | **403** | Rôles distincts (`ROLE_EXPLOITANT`, `ROLE_PASSERELLE`, `ROLE_ACTIONNEUR`) exigés fonction par fonction (`ApiController::requireRole`) : *deny by default* | `testDeviceRoleCannotListGreenhouses`, `testDeviceRoleCannotActOnAnotherTenantsGreenhouse`, `testActuatorCannotUpdateAnotherDevicesCommand` |
+
+Sorties brutes : [`securite/audit-bola-bfla-avant.txt`](securite/audit-bola-bfla-avant.txt) et [`securite/audit-bola-bfla-apres.txt`](securite/audit-bola-bfla-apres.txt). Après le correctif, la propriétaire Alice lit toujours sa serre (200) : le contrôle ne bloque pas l'usage légitime. Les contrôles automatisés de S10 (ZAP, Semgrep, `composer audit`, Gitleaks) sont triés dans [`securite.md`](securite.md).

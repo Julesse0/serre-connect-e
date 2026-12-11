@@ -71,6 +71,42 @@ final class ApiControllerTest extends WebTestCase
         self::assertMatchesRegularExpression('/^[a-f0-9]{32}$/', (string) $this->client->getResponse()->headers->get('X-Request-ID'));
     }
 
+    public function testResponsesCarrySecurityHeaders(): void
+    {
+        // S10 : alertes ZAP 10021 (X-Content-Type-Options) et 10037 (X-Powered-By).
+        $this->client->request('GET', '/v1/greenhouses');
+
+        self::assertResponseIsSuccessful();
+        $headers = $this->client->getResponse()->headers;
+        self::assertSame('nosniff', $headers->get('X-Content-Type-Options'));
+        self::assertSame('DENY', $headers->get('X-Frame-Options'));
+        self::assertSame("default-src 'none'; frame-ancestors 'none'", $headers->get('Content-Security-Policy'));
+        self::assertSame('same-origin', $headers->get('Cross-Origin-Resource-Policy'));
+        self::assertFalse($headers->has('X-Powered-By'));
+    }
+
+    public function testErrorsOutsideV1AreProblemDetailsWithoutFrameworkTrace(): void
+    {
+        // S10 : alerte ZAP 100001. Une URL inconnue hors /v1 renvoyait la page HTML
+        // de Symfony, qui expose en APP_ENV=dev la trace et les classes internes.
+        $this->client->request('GET', '/WEB-INF/web.xml');
+
+        self::assertProblem(404, $this->client);
+        $body = (string) $this->client->getResponse()->getContent();
+        self::assertStringNotContainsString('<html', $body);
+        self::assertStringNotContainsString('Symfony', $body);
+        self::assertSame('nosniff', $this->client->getResponse()->headers->get('X-Content-Type-Options'));
+    }
+
+    public function testUnauthorizedResponsesCarrySecurityHeaders(): void
+    {
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', '');
+        $this->client->request('GET', '/v1/greenhouses');
+
+        self::assertResponseStatusCodeSame(401);
+        self::assertSame('nosniff', $this->client->getResponse()->headers->get('X-Content-Type-Options'));
+    }
+
     public function testV1ResponsesAnnounceDeprecationAndSuccessor(): void
     {
         $this->client->request('GET', '/v1/greenhouses');

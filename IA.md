@@ -60,3 +60,37 @@ L’outil a été utilisé pour :
 - Outil : assistant IA utilisant Copilot SDK dans VS Code en s'inspirant des templates du cours
 - Usage : analyse du projet de serre connectée et 1ère rédaction des hypothèses, capacités métier, services candidats et écartés, ainsi que du choix et des opérations envisagées pour le prototype SOAP.
 - Partie concernée : une première version de `n4/cartographie.md`. Les choix et hypothèses ont été relu par moi même (Jules en accord avec l'exmple dans le cours) et valider par le groupe avant remise.
+
+## Aide complémentaire utilisée pour la préparation S10
+- Outil : Claude (Anthropic), modèle Claude Opus 5.5.
+- Usage :
+  - **ZAP :** exécution du scan avec la commande du TP. Diagnostic de sa faible couverture : paramètres de chemin non substitués, `DELETE` détruisant le jeu de données, `If-Match` exigé, limitation de débit. Écriture de `scripts/zap-scan.sh`, `scripts/zap_hooks.py`, `scripts/seed-zap.sh` et `zap-rules.conf`.
+  - **Correctifs :** en-têtes de sécurité, erreurs `problem+json` hors `/v1`, durcissement du Dockerfile, limite de débit configurable, avec trois tests de non-régression vérifiés en échec avant le correctif puis au vert après.
+  - **Audits :** audit hors ligne de `composer.lock` contre la base FriendsOfPHP, Gitleaks sur l'historique et Semgrep. Les règles Semgrep viennent du registre public, `--config auto` étant inaccessible depuis l'environnement d'analyse.
+  - **CI :** job `security` et épinglage des actions GitHub par SHA.
+  - **Rédaction :** `docs/securite.md`, finalisation de `docs/rapport-audit.md` (synthèse, limites, preuve avant / après BOLA et BFLA rejouée sur notre API), section S10 du README.
+- Partie concernée : `app/src/EventSubscriber/ApiExceptionSubscriber.php`, `app/config/packages/framework.yaml`, `app/config/services.yaml`, `app/tests/Controller/ApiControllerTest.php`, `docker/apache/Dockerfile`, `.github/workflows/ci.yml`, `.github/workflows/openapi.yml`, `scripts/`, `zap-rules.conf`, `.gitleaksignore`, `.gitignore`, `preuves/bfla-liste-utilisateurs.sh`, `docs/`, `README.md` et cette déclaration.
+- Vérifications réalisées :
+  - PHPUnit : 82 tests, 340 assertions.
+  - ZAP : code de sortie 2 avant le correctif, 0 après ; 22 opérations sur 22 couvertes.
+  - Gitleaks : aucune fuite restante après traitement.
+  - Semgrep : 16 résultats, puis 4 justifiés.
+- Vérification humaine : relecture du code et de la démonstration par l'équipe avant la fusion de la PR.
+  - `composer update` des 15 paquets signalés, puis `composer audit` (voir `docs/securite.md` §2) ;
+  - relancer Semgrep avec la commande exacte du TP (`--config auto`) ;
+  - vérifier que le job `security` passe au vert sur GitHub Actions.
+
+## Aide S12
+- Outil : Claude Code (Anthropic), modèle Sonnet 5.5.
+- Usage :
+  - **API :** clés d'API par device hachées et révocables (entité, service, authentificateur `X-Api-Key`, routes d'administration, quota par clé) ; ingestion dédoublonnée (contrainte d'unicité, `ON CONFLICT DO NOTHING`, horodatage serveur) ; webhooks signés (abonnements, anti-SSRF, boîte d'envoi, retries avec backoff, journal des tentatives, commande `app:webhooks:deliver`, service Docker optionnel) ; migration.
+  - **Clients Node :** simulateur de devices avec file locale et coupure réseau (`simulateur/`), récepteur de test qui vérifie la signature (`recepteur-webhook/`). Écrits en parallèle par un sous-agent, puis relus.
+  - **Contrat et documentation :** nouvelles opérations, section `webhooks` et schéma de sécurité `X-Api-Key` dans `openapi.yaml`, ADR 0003, `docs/design.md`, section S12 du README, jeu de données et règles du scan ZAP, étapes de CI.
+  - **Diagnostic :** deux défauts de contrat trouvés par Schemathesis (schémas `allOf` incompatibles avec `additionalProperties: false`, refus légitime d'une URL par la politique anti-SSRF) ; un défaut de conception d'une revue de sécurité automatique (réservation de livraison plus courte que la passe, horodatage de signature figé, retard d'un abonné pénalisant les autres), corrigé avec tests.
+- Partie concernée : `app/src/` (Entity, Security, Service, Controller, Webhook, Command, Repository), `app/migrations/`, `app/tests/`, `simulateur/`, `recepteur-webhook/`, `openapi.yaml`, `schemathesis.toml`, `scripts/seed-zap.sh`, `scripts/zap-scan.sh`, `docker-compose.yml`, `.github/workflows/ci.yml`, `docs/`, `README.md` et cette déclaration.
+- Vérifications réalisées :
+  - PHPUnit : suite complète verte (voir le README pour les scénarios) ; un contrôle de mutation (retrait de `ON CONFLICT`) fait bien échouer les tests de rejeu.
+  - Node : `node --test` dans `simulateur/` et `recepteur-webhook/`.
+  - Spectral sur les trois contrats ; Schemathesis sur les opérations ajoutées ; CI GitHub Actions verte (`test`, `contract`, `security` dont ZAP), `zap-coverage.txt` mis à jour depuis son artefact.
+  - Démonstration réelle contre l'API en Docker : simulateur avec coupure réseau et rejeu, webhook livré à la 3e tentative après deux `503` forcés, récepteur refusant corps altéré, rejeu et horodatage périmé.
+- Vérification humaine : relecture du code et de la démonstration par l'équipe avant la fusion de la PR.

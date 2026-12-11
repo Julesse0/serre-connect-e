@@ -1,0 +1,8 @@
+# Faux positifs ou fuites traitées de Gitleaks (S10). Une ligne = une empreinte
+# commit:fichier:règle:ligne. Chaque entrée est justifiée dans docs/securite.md (G1).
+#
+# G1 : APP_SECRET de Symfony commité dans app/.env.dev par « FEAT: Init symfony »
+# (26/10/2026), retiré en S4 (98d398e). Cette valeur n'est plus utilisée nulle part :
+# les APP_SECRET actuels sont générés localement dans app/.env.local, non versionné.
+# Le secret reste lisible dans l'historique : il est donc considéré comme révoqué.
+293ab5269fe92de68c9615cfc3358e1d4b87d7f7:app/.env.dev:generic-api-key:3

@@ -2,6 +2,7 @@
 
 namespace App\EventSubscriber;
 
+use App\Security\ApiUser;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
@@ -35,6 +36,10 @@ final class ApiSecuritySubscriber implements EventSubscriberInterface
         $key = is_object($user) && method_exists($user, 'getUserIdentifier')
             ? 'user:'.hash('sha256', $user->getUserIdentifier())
             : 'ip:'.($request->getClientIp() ?? 'unknown');
+        if ($user instanceof ApiUser && $user->getApiKeyId() !== null) {
+            // Un device a son propre quota : 20 passerelles d'un même maraîcher ne se limitent pas entre elles.
+            $key = 'apikey:'.$user->getApiKeyId();
+        }
         $limit = $this->apiLimiter->create($key)->consume(1);
         if (!$limit->isAccepted()) {
             $retryAfter = max(1, $limit->getRetryAfter()->getTimestamp() - time());

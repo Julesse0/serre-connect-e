@@ -15,6 +15,7 @@ security:
             entry_point: App\Security\JwtAuthenticator
             custom_authenticators:
                 - App\Security\JwtAuthenticator
+                - App\Security\ApiKeyAuthenticator
 
     access_control:
         - { path: ^/v1, roles: ROLE_API }

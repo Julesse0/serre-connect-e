@@ -1,0 +1,8 @@
+# BOLA (API1) : Bob lit la serre 1 d'Alice
+$ curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/v1/greenhouses/1 -H "Authorization: Bearer <jeton de Bob>"
+404
+# BFLA (API5) : un jeton de passerelle IoT tente de supprimer la serre 1
+$ curl -s -o /dev/null -w "%{http_code}" -X DELETE http://localhost:3000/v1/greenhouses/1 -H "Authorization: Bearer <jeton de la passerelle>"
+403
+# Contrôle : Alice, propriétaire, lit toujours sa serre
+200

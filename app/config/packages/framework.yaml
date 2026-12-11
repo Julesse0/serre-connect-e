@@ -3,7 +3,10 @@ framework:
     rate_limiter:
         api:
             policy: 'fixed_window'
-            limit: 60
+            # 60 par défaut (env(API_RATE_LIMIT) dans services.yaml). Le job « security » de la CI
+            # le relève uniquement pour son scan ZAP, qui envoie des milliers de requêtes avec un
+            # seul jeton : sinon presque tout serait refusé en 429 et le DAST ne testerait rien.
+            limit: '%env(int:API_RATE_LIMIT)%'
             interval: '1 minute'
             cache_pool: cache.app
     serializer:
